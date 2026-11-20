@@ -1,0 +1,19 @@
+{
+  "name": "행복우리집",
+  "short_name": "행복우리집",
+  "description": "기숙사에 있는 우리 아이들과 매일 따뜻한 마음을 나누는 4인 가족 다이어리",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF6F0",
+  "theme_color": "#FAF6F0",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

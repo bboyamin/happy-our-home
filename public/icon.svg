@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#FAF6F0"/>
+  <circle cx="256" cy="264" r="178" fill="#FDEBD0" opacity="0.7"/>
+  <!-- Cute hand-drawn house -->
+  <path d="M118 248 L256 128 L394 248" fill="none" stroke="#D97B66" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M152 228 L152 372 C152 384 162 394 174 394 L338 394 C350 394 360 384 360 372 L360 228" fill="#FFFDF9" stroke="#5C4B3B" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Chimney -->
+  <path d="M322 152 L322 122 L354 122 L354 180" fill="#F3C6B8" stroke="#5C4B3B" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Heart inside house -->
+  <path d="M256 340 C256 340 198 300 198 264 C198 244 214 230 232 230 C244 230 252 238 256 246 C260 238 268 230 280 230 C298 230 314 244 314 264 C314 300 256 340 256 340 Z" fill="#F29F8F" stroke="#5C4B3B" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Little stars -->
+  <circle cx="136" cy="146" r="10" fill="#F2C96B"/>
+  <circle cx="388" cy="148" r="8" fill="#9AC5A0"/>
+</svg>

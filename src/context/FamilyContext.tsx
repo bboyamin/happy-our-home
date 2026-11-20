@@ -1,0 +1,1129 @@
+"use client";
+
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import {
+  AlbumItem,
+  AnimalType,
+  FamilyCoupon,
+  FamilyMember,
+  LoungeItem,
+  MemberId,
+  PackingItem,
+  PokeItem,
+  PostcardItem,
+  QuestionAnswer,
+  SpecialDday,
+  WeekendWish,
+} from "@/types/family";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
+import { DEFAULT_LOUNGE_ITEMS } from "@/data/defaultLoungeIssues";
+import { getNextFridayYmd } from "@/lib/dateUtils";
+
+const STORAGE_KEY = "happy_our_home_local_v1";
+const PROFILE_KEY = "happy_our_home_current_member";
+
+const DEFAULT_MEMBERS: FamilyMember[] = [
+  {
+    id: "dad",
+    name: "아빠",
+    roleLabel: "든든한 아빠",
+    animalType: "bear",
+    avatarUrl: null,
+    statusEmoji: "☕",
+    statusText: "오늘도 우리 가족 응원해!",
+    returnDate: null,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "mom",
+    name: "엄마",
+    roleLabel: "따뜻한 엄마",
+    animalType: "rabbit",
+    avatarUrl: null,
+    statusEmoji: "🌷",
+    statusText: "주말에 맛있는 거 해줄게",
+    returnDate: null,
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "son",
+    name: "아들",
+    roleLabel: "고3 기숙사",
+    animalType: "dog",
+    avatarUrl: null,
+    statusEmoji: "📚",
+    statusText: "야자 끝나고 쉴게요!",
+    returnDate: null, // null이면 매주 금요일 저녁 자동 계산
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: "daughter",
+    name: "딸",
+    roleLabel: "고1 기숙사",
+    animalType: "cat",
+    avatarUrl: null,
+    statusEmoji: "🍓",
+    statusText: "금요일아 얼른 와라~",
+    returnDate: null, // null이면 매주 금요일 저녁 자동 계산
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+const SEED_POSTCARDS: PostcardItem[] = [
+  {
+    id: "seed-pc-1",
+    fromId: "dad",
+    toId: "all",
+    paperColor: "butter",
+    message:
+      "우리 아들도 딸도 기숙사에서 정말 고생 많지? 평일엔 떨어져 있어도 아빠 엄마가 매일 기도하고 응원하고 있어. 금요일에 웃으면서 만나자!",
+    unlockAt: null,
+    likes: ["mom", "son", "daughter"],
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
+  },
+  {
+    id: "seed-pc-2",
+    fromId: "mom",
+    toId: "daughter",
+    paperColor: "peach",
+    message: "감기 조심하고 저녁 꼭 챙겨 먹어~ 이번 주말에 딸 좋아하는 딸기랑 파스타 해줄게 🍓",
+    unlockAt: null,
+    likes: ["daughter"],
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
+  },
+];
+
+const SEED_WISHES: WeekendWish[] = [
+  {
+    id: "seed-wish-1",
+    memberId: "son",
+    foodName: "엄마표 김치찌개 + 계란말이",
+    category: "집밥",
+    note: "기숙사 밥 먹다 보니 집밥이 제일 땡겨요",
+    accepted: true,
+    acceptedBy: "mom",
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
+  },
+  {
+    id: "seed-wish-2",
+    memberId: "daughter",
+    foodName: "요거트 아이스크림 & 딸기",
+    category: "간식",
+    note: "금요일 밤에 넷이 같이 먹어요!",
+    accepted: false,
+    acceptedBy: null,
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
+  },
+];
+
+const SEED_PACKING: PackingItem[] = [
+  {
+    id: "seed-pack-1",
+    memberId: "son",
+    itemText: "비타민 / 유산균 기숙사 챙겨가기",
+    checked: false,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: "seed-pack-2",
+    memberId: "daughter",
+    itemText: "체육복 빨래 & 접이식 우산",
+    checked: false,
+    createdAt: new Date().toISOString(),
+  },
+];
+
+const SEED_COUPONS: FamilyCoupon[] = [
+  {
+    id: "seed-cp-1",
+    fromId: "dad",
+    toId: "son",
+    title: "아빠 전용 픽업 + 카페 1잔권",
+    emoji: "🚗",
+    description: "원하는 음료 아무거나 골라!",
+    used: false,
+    usedAt: null,
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: "seed-cp-2",
+    fromId: "mom",
+    toId: "daughter",
+    title: "주말 야식 메뉴 결정권",
+    emoji: "🍗",
+    description: "이번 주말 야식은 딸이 고르는 걸로!",
+    used: false,
+    usedAt: null,
+    createdAt: new Date().toISOString(),
+  },
+];
+
+interface LocalBundle {
+  members: FamilyMember[];
+  pokes: PokeItem[];
+  postcards: PostcardItem[];
+  answers: QuestionAnswer[];
+  wishes: WeekendWish[];
+  packing: PackingItem[];
+  coupons: FamilyCoupon[];
+  albums: AlbumItem[];
+  lounge: LoungeItem[];
+  specialDdays: SpecialDday[];
+}
+
+function makeUid(): string {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+async function sendFamilyPush(payload: {
+  title: string;
+  message: string;
+  targetMemberId?: MemberId | "all";
+  excludeMemberId?: MemberId;
+  url?: string;
+}) {
+  try {
+    await fetch("/api/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // 푸시 실패는 앱 동작을 막지 않음
+  }
+}
+
+interface FamilyContextValue {
+  ready: boolean;
+  currentMemberId: MemberId | null;
+  currentMember: FamilyMember | null;
+  selectMember: (id: MemberId) => void;
+  clearMember: () => void;
+
+  members: FamilyMember[];
+  getMember: (id: MemberId) => FamilyMember;
+  updateMemberProfile: (
+    id: MemberId,
+    patch: Partial<Pick<FamilyMember, "name" | "animalType" | "avatarUrl" | "statusEmoji" | "statusText" | "returnDate">>
+  ) => Promise<void>;
+
+  pokes: PokeItem[];
+  sendPoke: (toId: MemberId, emoji: string, label: string) => Promise<void>;
+
+  postcards: PostcardItem[];
+  addPostcard: (data: {
+    toId: MemberId | "all";
+    paperColor: PostcardItem["paperColor"];
+    message: string;
+    unlockAt?: string | null;
+  }) => Promise<void>;
+  togglePostcardLike: (id: string) => Promise<void>;
+
+  answers: QuestionAnswer[];
+  saveQuestionAnswer: (questionKey: string, questionText: string, answer: string) => Promise<void>;
+  toggleAnswerHeart: (id: string) => Promise<void>;
+
+  wishes: WeekendWish[];
+  addWish: (foodName: string, category: WeekendWish["category"], note?: string) => Promise<void>;
+  toggleWishAccept: (id: string) => Promise<void>;
+  deleteWish: (id: string) => Promise<void>;
+
+  packing: PackingItem[];
+  addPackingItem: (itemText: string) => Promise<void>;
+  togglePackingItem: (id: string) => Promise<void>;
+  deletePackingItem: (id: string) => Promise<void>;
+
+  coupons: FamilyCoupon[];
+  addCoupon: (toId: MemberId, title: string, emoji: string, description?: string) => Promise<void>;
+  useCoupon: (id: string) => Promise<void>;
+
+  albums: AlbumItem[];
+  addAlbumItem: (item: Omit<AlbumItem, "id" | "likes" | "comments" | "createdAt">) => Promise<void>;
+  toggleAlbumLike: (id: string) => Promise<void>;
+  addAlbumComment: (albumId: string, content: string) => Promise<void>;
+
+  lounge: LoungeItem[];
+  addLoungeItem: (item: Omit<LoungeItem, "id" | "createdAt">) => Promise<void>;
+
+  specialDdays: SpecialDday[];
+  addSpecialDday: (title: string, targetDate: string, emoji: string) => Promise<void>;
+  deleteSpecialDday: (id: string) => Promise<void>;
+
+  toastMessage: string | null;
+  showToast: (msg: string) => void;
+}
+
+const FamilyContext = createContext<FamilyContextValue | null>(null);
+
+export function FamilyProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [currentMemberId, setCurrentMemberId] = useState<MemberId | null>(null);
+
+  const [members, setMembers] = useState<FamilyMember[]>(DEFAULT_MEMBERS);
+  const [pokes, setPokes] = useState<PokeItem[]>([]);
+  const [postcards, setPostcards] = useState<PostcardItem[]>(SEED_POSTCARDS);
+  const [answers, setAnswers] = useState<QuestionAnswer[]>([]);
+  const [wishes, setWishes] = useState<WeekendWish[]>(SEED_WISHES);
+  const [packing, setPacking] = useState<PackingItem[]>(SEED_PACKING);
+  const [coupons, setCoupons] = useState<FamilyCoupon[]>(SEED_COUPONS);
+  const [albums, setAlbums] = useState<AlbumItem[]>([]);
+  const [lounge, setLounge] = useState<LoungeItem[]>(DEFAULT_LOUNGE_ITEMS);
+  const [specialDdays, setSpecialDdays] = useState<SpecialDday[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  }, []);
+
+  // 로컬 저장소 동기화 (Supabase 미연결 시)
+  const persistLocal = useCallback((bundle: LocalBundle) => {
+    if (isSupabaseConfigured || typeof window === "undefined") return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(bundle));
+    } catch {
+      // quota exceeded ignore
+    }
+  }, []);
+
+  // 초기 데이터 로드
+  const loadFromSupabase = useCallback(async () => {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+
+    const [
+      memRes,
+      pokeRes,
+      pcRes,
+      ansRes,
+      wishRes,
+      packRes,
+      cpRes,
+      albRes,
+      cmtRes,
+      lngRes,
+      ddRes,
+    ] = await Promise.all([
+      sb.from("family_members").select("*"),
+      sb.from("pokes").select("*").order("created_at", { ascending: false }).limit(20),
+      sb.from("postcards").select("*").order("created_at", { ascending: false }).limit(50),
+      sb.from("question_answers").select("*").order("created_at", { ascending: true }),
+      sb.from("weekend_wishes").select("*").order("created_at", { ascending: false }),
+      sb.from("packing_items").select("*").order("created_at", { ascending: false }),
+      sb.from("family_coupons").select("*").order("created_at", { ascending: false }),
+      sb.from("album_items").select("*").order("created_at", { ascending: false }).limit(60),
+      sb.from("album_comments").select("*").order("created_at", { ascending: true }),
+      sb.from("lounge_items").select("*").order("created_at", { ascending: false }).limit(40),
+      sb.from("special_ddays").select("*").order("target_date", { ascending: true }),
+    ]);
+
+    if (memRes.data && memRes.data.length > 0) {
+      const order: MemberId[] = ["dad", "mom", "son", "daughter"];
+      const mapped: FamilyMember[] = memRes.data.map((m) => ({
+        id: m.id as MemberId,
+        name: m.name,
+        roleLabel: m.role_label,
+        animalType: (m.animal_type || "bear") as AnimalType,
+        avatarUrl: m.avatar_url,
+        statusEmoji: m.status_emoji || "🍀",
+        statusText: m.status_text || "",
+        returnDate: m.return_date,
+        updatedAt: m.updated_at,
+      }));
+      mapped.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      setMembers(mapped);
+    }
+
+    if (pokeRes.data) {
+      setPokes(
+        pokeRes.data.map((p) => ({
+          id: p.id,
+          fromId: p.from_id,
+          toId: p.to_id,
+          emoji: p.emoji,
+          label: p.label,
+          createdAt: p.created_at,
+        }))
+      );
+    }
+
+    if (pcRes.data) {
+      setPostcards(
+        pcRes.data.map((p) => ({
+          id: p.id,
+          fromId: p.from_id,
+          toId: p.to_id,
+          paperColor: p.paper_color || "cream",
+          message: p.message,
+          unlockAt: p.unlock_at,
+          likes: p.likes || [],
+          createdAt: p.created_at,
+        }))
+      );
+    }
+
+    if (ansRes.data) {
+      setAnswers(
+        ansRes.data.map((a) => ({
+          id: a.id,
+          questionKey: a.question_key,
+          questionText: a.question_text,
+          memberId: a.member_id,
+          answer: a.answer,
+          hearts: a.hearts || [],
+          createdAt: a.created_at,
+        }))
+      );
+    }
+
+    if (wishRes.data) {
+      setWishes(
+        wishRes.data.map((w) => ({
+          id: w.id,
+          memberId: w.member_id,
+          foodName: w.food_name,
+          category: w.category,
+          note: w.note || "",
+          accepted: Boolean(w.accepted),
+          acceptedBy: w.accepted_by,
+          createdAt: w.created_at,
+        }))
+      );
+    }
+
+    if (packRes.data) {
+      setPacking(
+        packRes.data.map((p) => ({
+          id: p.id,
+          memberId: p.member_id,
+          itemText: p.item_text,
+          checked: Boolean(p.checked),
+          createdAt: p.created_at,
+        }))
+      );
+    }
+
+    if (cpRes.data) {
+      setCoupons(
+        cpRes.data.map((c) => ({
+          id: c.id,
+          fromId: c.from_id,
+          toId: c.to_id,
+          title: c.title,
+          emoji: c.emoji || "🎟️",
+          description: c.description || "",
+          used: Boolean(c.used),
+          usedAt: c.used_at,
+          createdAt: c.created_at,
+        }))
+      );
+    }
+
+    if (albRes.data) {
+      const commentsByAlbum: Record<string, AlbumItem["comments"]> = {};
+      (cmtRes.data || []).forEach((cm) => {
+        if (!commentsByAlbum[cm.album_id]) commentsByAlbum[cm.album_id] = [];
+        commentsByAlbum[cm.album_id].push({
+          id: cm.id,
+          albumId: cm.album_id,
+          memberId: cm.member_id,
+          content: cm.content,
+          createdAt: cm.created_at,
+        });
+      });
+
+      setAlbums(
+        albRes.data.map((al) => ({
+          id: al.id,
+          driveFileId: al.drive_file_id,
+          fileName: al.file_name,
+          mimeType: al.mime_type || "image/jpeg",
+          previewUrl: al.preview_url,
+          caption: al.caption || "",
+          uploadedBy: al.uploaded_by,
+          takenLabel: al.taken_label || "",
+          likes: al.likes || [],
+          comments: commentsByAlbum[al.id] || [],
+          createdAt: al.created_at,
+        }))
+      );
+    }
+
+    if (lngRes.data && lngRes.data.length > 0) {
+      setLounge(
+        lngRes.data.map((l) => ({
+          id: l.id,
+          kind: l.kind,
+          ownerId: l.owner_id,
+          category: l.category,
+          title: l.title,
+          summary: l.summary,
+          studentView: l.student_view,
+          admissionsQuestions: Array.isArray(l.admissions_questions) ? l.admissions_questions : [],
+          essayKeywords: l.essay_keywords || [],
+          sourceUrl: l.source_url || undefined,
+          createdAt: l.created_at,
+        }))
+      );
+    }
+
+    if (ddRes.data) {
+      setSpecialDdays(
+        ddRes.data.map((d) => ({
+          id: d.id,
+          title: d.title,
+          targetDate: d.target_date,
+          emoji: d.emoji || "🎉",
+          ownerId: d.owner_id || "all",
+        }))
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    const savedProfile = typeof window !== "undefined" ? localStorage.getItem(PROFILE_KEY) : null;
+    if (savedProfile === "dad" || savedProfile === "mom" || savedProfile === "son" || savedProfile === "daughter") {
+      setCurrentMemberId(savedProfile);
+    }
+
+    if (isSupabaseConfigured) {
+      loadFromSupabase().finally(() => setReady(true));
+      const sb = getSupabaseClient();
+      if (sb) {
+        const channel = sb
+          .channel("happy-home-realtime")
+          .on("postgres_changes", { event: "*", schema: "public" }, () => {
+            loadFromSupabase();
+          })
+          .subscribe();
+        return () => {
+          sb.removeChannel(channel);
+        };
+      }
+    } else {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<LocalBundle>;
+          if (parsed.members) setMembers(parsed.members);
+          if (parsed.pokes) setPokes(parsed.pokes);
+          if (parsed.postcards) setPostcards(parsed.postcards);
+          if (parsed.answers) setAnswers(parsed.answers);
+          if (parsed.wishes) setWishes(parsed.wishes);
+          if (parsed.packing) setPacking(parsed.packing);
+          if (parsed.coupons) setCoupons(parsed.coupons);
+          if (parsed.albums) setAlbums(parsed.albums);
+          if (parsed.lounge && parsed.lounge.length > 0) setLounge(parsed.lounge);
+          if (parsed.specialDdays) setSpecialDdays(parsed.specialDdays);
+        }
+      } catch {
+        // ignore broken localStorage
+      }
+      setReady(true);
+    }
+  }, [loadFromSupabase]);
+
+  // 로컬 모드 자동 저장
+  useEffect(() => {
+    if (!ready || isSupabaseConfigured) return;
+    persistLocal({
+      members,
+      pokes,
+      postcards,
+      answers,
+      wishes,
+      packing,
+      coupons,
+      albums,
+      lounge,
+      specialDdays,
+    });
+  }, [
+    ready,
+    members,
+    pokes,
+    postcards,
+    answers,
+    wishes,
+    packing,
+    coupons,
+    albums,
+    lounge,
+    specialDdays,
+    persistLocal,
+  ]);
+
+  // PWA 서비스 워커 등록
+  useEffect(() => {
+    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
+  const selectMember = useCallback((id: MemberId) => {
+    setCurrentMemberId(id);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(PROFILE_KEY, id);
+    }
+  }, []);
+
+  const clearMember = useCallback(() => {
+    setCurrentMemberId(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(PROFILE_KEY);
+    }
+  }, []);
+
+  const getMember = useCallback(
+    (id: MemberId): FamilyMember => {
+      return members.find((m) => m.id === id) || DEFAULT_MEMBERS[0];
+    },
+    [members]
+  );
+
+  const currentMember = currentMemberId ? getMember(currentMemberId) : null;
+
+  const updateMemberProfile = useCallback(
+    async (
+      id: MemberId,
+      patch: Partial<Pick<FamilyMember, "name" | "animalType" | "avatarUrl" | "statusEmoji" | "statusText" | "returnDate">>
+    ) => {
+      const nowIso = new Date().toISOString();
+      setMembers((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, ...patch, updatedAt: nowIso } : m))
+      );
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        const dbPatch: Record<string, unknown> = { updated_at: nowIso };
+        if (patch.name !== undefined) dbPatch.name = patch.name;
+        if (patch.animalType !== undefined) dbPatch.animal_type = patch.animalType;
+        if (patch.avatarUrl !== undefined) dbPatch.avatar_url = patch.avatarUrl;
+        if (patch.statusEmoji !== undefined) dbPatch.status_emoji = patch.statusEmoji;
+        if (patch.statusText !== undefined) dbPatch.status_text = patch.statusText;
+        if (patch.returnDate !== undefined) dbPatch.return_date = patch.returnDate;
+        await sb.from("family_members").update(dbPatch).eq("id", id);
+      }
+      showToast("저장되었어요 🌿");
+    },
+    [showToast]
+  );
+
+  const sendPoke = useCallback(
+    async (toId: MemberId, emoji: string, label: string) => {
+      if (!currentMemberId) return;
+      const newItem: PokeItem = {
+        id: makeUid(),
+        fromId: currentMemberId,
+        toId,
+        emoji,
+        label,
+        createdAt: new Date().toISOString(),
+      };
+      setPokes((prev) => [newItem, ...prev.slice(0, 19)]);
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("pokes").insert({
+          from_id: currentMemberId,
+          to_id: toId,
+          emoji,
+          label,
+        });
+      }
+
+      const sender = getMember(currentMemberId);
+      const receiver = getMember(toId);
+      showToast(`${receiver.name}에게 ${emoji} 마음을 보냈어요!`);
+      void sendFamilyPush({
+        title: `행복우리집 ${emoji}`,
+        message: `${sender.name}님이 '${label}' 마음을 보냈어요!`,
+        targetMemberId: toId,
+      });
+    },
+    [currentMemberId, getMember, showToast]
+  );
+
+  const addPostcard = useCallback(
+    async (data: {
+      toId: MemberId | "all";
+      paperColor: PostcardItem["paperColor"];
+      message: string;
+      unlockAt?: string | null;
+    }) => {
+      if (!currentMemberId || !data.message.trim()) return;
+      const newCard: PostcardItem = {
+        id: makeUid(),
+        fromId: currentMemberId,
+        toId: data.toId,
+        paperColor: data.paperColor,
+        message: data.message.trim(),
+        unlockAt: data.unlockAt || null,
+        likes: [],
+        createdAt: new Date().toISOString(),
+      };
+      setPostcards((prev) => [newCard, ...prev]);
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("postcards").insert({
+          from_id: currentMemberId,
+          to_id: data.toId,
+          paper_color: data.paperColor,
+          message: newCard.message,
+          unlock_at: newCard.unlockAt,
+        });
+      }
+
+      const sender = getMember(currentMemberId);
+      showToast(data.unlockAt ? "금요일 밤 타임캡슐 엽서를 넣었어요 💌" : "따뜻한 엽서를 보냈어요 💌");
+      void sendFamilyPush({
+        title: "행복우리집 우체통 💌",
+        message: data.unlockAt
+          ? `${sender.name}님이 금요일 밤 타임캡슐 엽서를 남겼어요!`
+          : `${sender.name}님이 따뜻한 엽서를 보냈어요.`,
+        targetMemberId: data.toId,
+        excludeMemberId: currentMemberId,
+      });
+    },
+    [currentMemberId, getMember, showToast]
+  );
+
+  const togglePostcardLike = useCallback(
+    async (id: string) => {
+      if (!currentMemberId) return;
+      let nextLikes: MemberId[] = [];
+      setPostcards((prev) =>
+        prev.map((c) => {
+          if (c.id !== id) return c;
+          const exists = c.likes.includes(currentMemberId);
+          nextLikes = exists
+            ? c.likes.filter((x) => x !== currentMemberId)
+            : [...c.likes, currentMemberId];
+          return { ...c, likes: nextLikes };
+        })
+      );
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("postcards").update({ likes: nextLikes }).eq("id", id);
+      }
+    },
+    [currentMemberId]
+  );
+
+  const saveQuestionAnswer = useCallback(
+    async (questionKey: string, questionText: string, answer: string) => {
+      if (!currentMemberId || !answer.trim()) return;
+      const trimmed = answer.trim();
+      const nowIso = new Date().toISOString();
+
+      setAnswers((prev) => {
+        const idx = prev.findIndex(
+          (a) => a.questionKey === questionKey && a.memberId === currentMemberId
+        );
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], answer: trimmed };
+          return copy;
+        }
+        return [
+          ...prev,
+          {
+            id: makeUid(),
+            questionKey,
+            questionText,
+            memberId: currentMemberId,
+            answer: trimmed,
+            hearts: [],
+            createdAt: nowIso,
+          },
+        ];
+      });
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("question_answers").upsert(
+          {
+            question_key: questionKey,
+            question_text: questionText,
+            member_id: currentMemberId,
+            answer: trimmed,
+          },
+          { onConflict: "question_key,member_id" }
+        );
+      }
+      showToast("오늘의 질문에 답했어요 ✏️");
+    },
+    [currentMemberId, showToast]
+  );
+
+  const toggleAnswerHeart = useCallback(
+    async (id: string) => {
+      if (!currentMemberId) return;
+      let nextHearts: MemberId[] = [];
+      setAnswers((prev) =>
+        prev.map((a) => {
+          if (a.id !== id) return a;
+          const exists = a.hearts.includes(currentMemberId);
+          nextHearts = exists
+            ? a.hearts.filter((x) => x !== currentMemberId)
+            : [...a.hearts, currentMemberId];
+          return { ...a, hearts: nextHearts };
+        })
+      );
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("question_answers").update({ hearts: nextHearts }).eq("id", id);
+      }
+    },
+    [currentMemberId]
+  );
+
+  const addWish = useCallback(
+    async (foodName: string, category: WeekendWish["category"], note?: string) => {
+      if (!currentMemberId || !foodName.trim()) return;
+      const item: WeekendWish = {
+        id: makeUid(),
+        memberId: currentMemberId,
+        foodName: foodName.trim(),
+        category,
+        note: note?.trim() || "",
+        accepted: false,
+        acceptedBy: null,
+        createdAt: new Date().toISOString(),
+      };
+      setWishes((prev) => [item, ...prev]);
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("weekend_wishes").insert({
+          member_id: currentMemberId,
+          food_name: item.foodName,
+          category,
+          note: item.note,
+        });
+      }
+      const sender = getMember(currentMemberId);
+      showToast("주말 메뉴에 쏙 담았어요 🍱");
+      void sendFamilyPush({
+        title: "이번 주말 먹고 싶은 것 🍱",
+        message: `${sender.name}님이 '${item.foodName}'을(를) 찜했어요!`,
+        excludeMemberId: currentMemberId,
+      });
+    },
+    [currentMemberId, getMember, showToast]
+  );
+
+  const toggleWishAccept = useCallback(
+    async (id: string) => {
+      if (!currentMemberId) return;
+      let nextAccepted = false;
+      let nextBy: MemberId | null = null;
+      setWishes((prev) =>
+        prev.map((w) => {
+          if (w.id !== id) return w;
+          nextAccepted = !w.accepted;
+          nextBy = nextAccepted ? currentMemberId : null;
+          return { ...w, accepted: nextAccepted, acceptedBy: nextBy };
+        })
+      );
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb
+          .from("weekend_wishes")
+          .update({ accepted: nextAccepted, accepted_by: nextBy })
+          .eq("id", id);
+      }
+      if (nextAccepted) showToast("접수 완료 도장 쾅! 👩‍🍳");
+    },
+    [currentMemberId, showToast]
+  );
+
+  const deleteWish = useCallback(async (id: string) => {
+    setWishes((prev) => prev.filter((w) => w.id !== id));
+    const sb = getSupabaseClient();
+    if (sb) await sb.from("weekend_wishes").delete().eq("id", id);
+  }, []);
+
+  const addPackingItem = useCallback(
+    async (itemText: string) => {
+      if (!currentMemberId || !itemText.trim()) return;
+      const item: PackingItem = {
+        id: makeUid(),
+        memberId: currentMemberId,
+        itemText: itemText.trim(),
+        checked: false,
+        createdAt: new Date().toISOString(),
+      };
+      setPacking((prev) => [item, ...prev]);
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("packing_items").insert({
+          member_id: currentMemberId,
+          item_text: item.itemText,
+        });
+      }
+    },
+    [currentMemberId]
+  );
+
+  const togglePackingItem = useCallback(async (id: string) => {
+    let nextVal = false;
+    setPacking((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        nextVal = !p.checked;
+        return { ...p, checked: nextVal };
+      })
+    );
+    const sb = getSupabaseClient();
+    if (sb) await sb.from("packing_items").update({ checked: nextVal }).eq("id", id);
+  }, []);
+
+  const deletePackingItem = useCallback(async (id: string) => {
+    setPacking((prev) => prev.filter((p) => p.id !== id));
+    const sb = getSupabaseClient();
+    if (sb) await sb.from("packing_items").delete().eq("id", id);
+  }, []);
+
+  const addCoupon = useCallback(
+    async (toId: MemberId, title: string, emoji: string, description?: string) => {
+      if (!currentMemberId || !title.trim()) return;
+      const cp: FamilyCoupon = {
+        id: makeUid(),
+        fromId: currentMemberId,
+        toId,
+        title: title.trim(),
+        emoji: emoji || "🎟️",
+        description: description?.trim() || "",
+        used: false,
+        usedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      setCoupons((prev) => [cp, ...prev]);
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("family_coupons").insert({
+          from_id: currentMemberId,
+          to_id: toId,
+          title: cp.title,
+          emoji: cp.emoji,
+          description: cp.description,
+        });
+      }
+      const receiver = getMember(toId);
+      showToast(`${receiver.name}에게 쿠폰을 선물했어요 🎟️`);
+    },
+    [currentMemberId, getMember, showToast]
+  );
+
+  const useCoupon = useCallback(
+    async (id: string) => {
+      const nowIso = new Date().toISOString();
+      setCoupons((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, used: true, usedAt: nowIso } : c))
+      );
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("family_coupons").update({ used: true, used_at: nowIso }).eq("id", id);
+      }
+      showToast("쿠폰 사용 도장 쾅! 🎉");
+    },
+    [showToast]
+  );
+
+  const addAlbumItem = useCallback(
+    async (item: Omit<AlbumItem, "id" | "likes" | "comments" | "createdAt">) => {
+      const newItem: AlbumItem = {
+        ...item,
+        id: makeUid(),
+        likes: [],
+        comments: [],
+        createdAt: new Date().toISOString(),
+      };
+      setAlbums((prev) => [newItem, ...prev]);
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("album_items").insert({
+          drive_file_id: item.driveFileId || null,
+          file_name: item.fileName,
+          mime_type: item.mimeType,
+          preview_url: item.previewUrl,
+          caption: item.caption || "",
+          uploaded_by: item.uploadedBy,
+          taken_label: item.takenLabel || "",
+        });
+      }
+      const uploader = getMember(item.uploadedBy);
+      showToast("추억 앨범에 소중히 담았어요 📸");
+      void sendFamilyPush({
+        title: "행복우리집 추억 앨범 📸",
+        message: `${uploader.name}님이 새 사진/자료를 올렸어요!`,
+        excludeMemberId: item.uploadedBy,
+      });
+    },
+    [getMember, showToast]
+  );
+
+  const toggleAlbumLike = useCallback(
+    async (id: string) => {
+      if (!currentMemberId) return;
+      let nextLikes: MemberId[] = [];
+      setAlbums((prev) =>
+        prev.map((a) => {
+          if (a.id !== id) return a;
+          const exists = a.likes.includes(currentMemberId);
+          nextLikes = exists
+            ? a.likes.filter((x) => x !== currentMemberId)
+            : [...a.likes, currentMemberId];
+          return { ...a, likes: nextLikes };
+        })
+      );
+      const sb = getSupabaseClient();
+      if (sb) await sb.from("album_items").update({ likes: nextLikes }).eq("id", id);
+    },
+    [currentMemberId]
+  );
+
+  const addAlbumComment = useCallback(
+    async (albumId: string, content: string) => {
+      if (!currentMemberId || !content.trim()) return;
+      const cmt = {
+        id: makeUid(),
+        albumId,
+        memberId: currentMemberId,
+        content: content.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      setAlbums((prev) =>
+        prev.map((a) => (a.id === albumId ? { ...a, comments: [...a.comments, cmt] } : a))
+      );
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("album_comments").insert({
+          album_id: albumId,
+          member_id: currentMemberId,
+          content: cmt.content,
+        });
+      }
+    },
+    [currentMemberId]
+  );
+
+  const addLoungeItem = useCallback(
+    async (item: Omit<LoungeItem, "id" | "createdAt">) => {
+      const newItem: LoungeItem = {
+        ...item,
+        id: makeUid(),
+        createdAt: new Date().toISOString(),
+      };
+      setLounge((prev) => [newItem, ...prev]);
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("lounge_items").insert({
+          kind: item.kind,
+          owner_id: item.ownerId,
+          category: item.category,
+          title: item.title,
+          summary: item.summary,
+          student_view: item.studentView,
+          admissions_questions: item.admissionsQuestions,
+          essay_keywords: item.essayKeywords,
+          source_url: item.sourceUrl || null,
+        });
+      }
+    },
+    []
+  );
+
+  const addSpecialDday = useCallback(
+    async (title: string, targetDate: string, emoji: string) => {
+      if (!title.trim() || !targetDate) return;
+      const item: SpecialDday = {
+        id: makeUid(),
+        title: title.trim(),
+        targetDate,
+        emoji: emoji || "🎉",
+        ownerId: currentMemberId || "all",
+      };
+      setSpecialDdays((prev) => [...prev, item]);
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("special_ddays").insert({
+          title: item.title,
+          target_date: item.targetDate,
+          emoji: item.emoji,
+          owner_id: item.ownerId,
+        });
+      }
+      showToast("특별 D-Day가 추가되었어요 📅");
+    },
+    [currentMemberId, showToast]
+  );
+
+  const deleteSpecialDday = useCallback(async (id: string) => {
+    setSpecialDdays((prev) => prev.filter((d) => d.id !== id));
+    const sb = getSupabaseClient();
+    if (sb) await sb.from("special_ddays").delete().eq("id", id);
+  }, []);
+
+  // 참고: 기본 귀가일 초기화 헬퍼 확인용
+  void getNextFridayYmd;
+
+  return (
+    <FamilyContext.Provider
+      value={{
+        ready,
+        currentMemberId,
+        currentMember,
+        selectMember,
+        clearMember,
+        members,
+        getMember,
+        updateMemberProfile,
+        pokes,
+        sendPoke,
+        postcards,
+        addPostcard,
+        togglePostcardLike,
+        answers,
+        saveQuestionAnswer,
+        toggleAnswerHeart,
+        wishes,
+        addWish,
+        toggleWishAccept,
+        deleteWish,
+        packing,
+        addPackingItem,
+        togglePackingItem,
+        deletePackingItem,
+        coupons,
+        addCoupon,
+        useCoupon,
+        albums,
+        addAlbumItem,
+        toggleAlbumLike,
+        addAlbumComment,
+        lounge,
+        addLoungeItem,
+        specialDdays,
+        addSpecialDday,
+        deleteSpecialDday,
+        toastMessage,
+        showToast,
+      }}
+    >
+      {children}
+    </FamilyContext.Provider>
+  );
+}
+
+export function useFamily() {
+  const ctx = useContext(FamilyContext);
+  if (!ctx) throw new Error("useFamily must be used inside FamilyProvider");
+  return ctx;
+}

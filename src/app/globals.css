@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+:root {
+  --paper-bg: #FAF6F0;
+  --paper-card: #FFFDF9;
+  --ink-primary: #4A3B2C;
+  --ink-secondary: #7C6A58;
+  --ink-muted: #A69583;
+  --pencil-border: #E5D9C8;
+  --pencil-strong: #C9B79E;
+  --pastel-peach: #FADCD5;
+  --pastel-rose: #F4B8AC;
+  --pastel-sage: #DCECD9;
+  --pastel-butter: #FBF0C4;
+  --pastel-sky: #DBE8F6;
+  --pastel-lavender: #E8E0F4;
+  --stamp-red: #D96B59;
+  --stamp-green: #5B8C64;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background-color: var(--paper-bg);
+  color: var(--ink-primary);
+  font-family: "Gowun Dodum", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  overscroll-behavior-y: none;
+  overflow-x: hidden;
+  max-width: 100%;
+  word-break: keep-all;
+}
+
+input,
+textarea,
+select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* 따뜻한 다이어리 종이 도트 질감 */
+.diary-paper-bg {
+  background-color: var(--paper-bg);
+  background-image:
+    radial-gradient(rgba(166, 149, 131, 0.16) 1px, transparent 1px),
+    radial-gradient(rgba(244, 184, 172, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: 0 0, 11px 11px;
+}
+
+.font-hand {
+  font-family: "Gaegu", "Gowun Dodum", cursive;
+}
+
+.font-verse {
+  font-family: "Gowun Batang", Georgia, serif;
+}
+
+/* 손그림 느낌의 부드러운 카드 */
+.doodle-card {
+  background-color: var(--paper-card);
+  border: 1.5px solid var(--pencil-border);
+  border-radius: 20px 18px 22px 17px / 18px 22px 17px 20px;
+  box-shadow: 0 3px 0 rgba(196, 179, 155, 0.25), 0 8px 20px rgba(74, 59, 44, 0.04);
+}
+
+.doodle-card-dashed {
+  background-color: #FFFDF9;
+  border: 1.5px dashed #D6C4AE;
+  border-radius: 18px;
+}
+
+/* 마스킹테이프 장식 */
+.washi-tape {
+  position: relative;
+}
+
+.washi-tape::before {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.5deg);
+  width: 72px;
+  height: 18px;
+  background: rgba(247, 214, 208, 0.78);
+  border-left: 2px dotted rgba(255, 255, 255, 0.7);
+  border-right: 2px dotted rgba(255, 255, 255, 0.7);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.washi-tape-sage::before {
+  background: rgba(208, 232, 204, 0.82);
+  transform: translateX(-50%) rotate(1.4deg);
+}
+
+.washi-tape-butter::before {
+  background: rgba(250, 233, 172, 0.84);
+  transform: translateX(-50%) rotate(-1deg);
+}
+
+.washi-tape-sky::before {
+  background: rgba(206, 226, 247, 0.82);
+  transform: translateX(-50%) rotate(1.2deg);
+}
+
+/* 폴라로이드 프레임 */
+.polaroid-frame {
+  background: #FFFFFF;
+  padding: 10px 10px 16px 10px;
+  border: 1.5px solid #EAE0D2;
+  border-radius: 6px;
+  box-shadow: 0 6px 16px rgba(74, 59, 44, 0.08);
+}
+
+/* 도장 효과 */
+.stamp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: 700;
+  transform: rotate(-4deg);
+  opacity: 0.9;
+}
+
+/* 안전 영역 대응 (다양한 스마트폰 화면 크기·아이폰 홈바 최적화) */
+.pb-safe {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+}
+
+.header-safe {
+  padding-top: max(10px, env(safe-area-inset-top, 0px));
+}
+
+.nav-safe {
+  padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) * 0.55));
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.animate-float-slow {
+  animation: floatSlow 3.6s ease-in-out infinite;
+}
+
+@keyframes popIn {
+  0% { transform: scale(0.92); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-pop-in {
+  animation: popIn 0.22s ease-out;
+}
+
+/* 스크롤바 숨김 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
