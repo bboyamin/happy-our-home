@@ -223,7 +223,7 @@ export function ProfileEditModal({ member, onClose }: ProfileEditModalProps) {
           </div>
         </div>
 
-        <div className="p-4 border-t border-[#E6D9C5] bg-[#FAF6F0]">
+        <div className="px-4 pt-4 modal-bottom-safe border-t border-[#E6D9C5] bg-[#FAF6F0]">
           <button
             type="button"
             disabled={saving}

@@ -143,6 +143,10 @@ select {
   padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) * 0.55));
 }
 
+.modal-bottom-safe {
+  padding-bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+}
+
 @keyframes floatSlow {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-4px); }

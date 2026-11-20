@@ -145,7 +145,7 @@ export function MailboxTab() {
                     </div>
                     {ans ? (
                       <div className="mt-1 flex items-end justify-between gap-2">
-                        <p className="text-xs text-[#4A3B2C] leading-relaxed">{ans.answer}</p>
+                        <p className="text-[13.5px] text-[#4A3B2C] leading-relaxed">{ans.answer}</p>
                         <button
                           type="button"
                           onClick={() => toggleAnswerHeart(ans.id)}
@@ -279,7 +279,7 @@ export function MailboxTab() {
           <form
             onSubmit={handleSendPostcard}
             onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 space-y-4"
+            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 modal-bottom-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base text-[#4A3B2C]">따뜻한 엽서 쓰기 💌</h3>

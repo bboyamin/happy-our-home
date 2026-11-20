@@ -238,37 +238,37 @@ export function LoungeTab() {
           </span>
         </div>
 
-        <h3 className="font-bold text-[15px] text-[#4A3B2C] leading-snug">{item.title}</h3>
+        <h3 className="font-bold text-[16px] text-[#4A3B2C] leading-snug">{item.title}</h3>
 
-        <p className="text-xs leading-relaxed text-[#5C4B3B] bg-[#FAF6EE] p-3 rounded-xl border border-[#EAE0D0]">
+        <p className="text-[14px] leading-[1.72] text-[#4E3F31] bg-[#FAF6EE] p-3.5 rounded-xl border border-[#EAE0D0]">
           {item.summary}
         </p>
 
         {/* 입학사정관 & 학생 눈높이 팁 */}
-        <div className="space-y-1">
-          <p className="text-[11px] font-bold text-[#9A6B42] inline-flex items-center gap-1">
+        <div className="space-y-1.5">
+          <p className="text-xs font-bold text-[#9A6B42] inline-flex items-center gap-1">
             <GraduationCap className="w-3.5 h-3.5" />
             입학사정관의 시선 · 이렇게 연결해 봐요
           </p>
-          <p className="text-xs leading-relaxed text-[#4A3B2C]">{item.studentView}</p>
+          <p className="text-[14px] leading-[1.72] text-[#4A3B2C]">{item.studentView}</p>
         </div>
 
         {/* 면접/논술 예상 질문 */}
         {item.admissionsQuestions.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            <p className="text-[11px] font-bold text-[#4A6E91]">💬 면접 · 논술 예상 질문</p>
+          <div className="space-y-2 pt-1">
+            <p className="text-xs font-bold text-[#4A6E91]">💬 면접 · 논술 예상 질문</p>
             {item.admissionsQuestions.map((q, i) => (
               <div
                 key={i}
-                className="flex items-start justify-between gap-2 bg-[#F3F7FC] border border-[#D4E2F1] p-2.5 rounded-xl"
+                className="flex items-start justify-between gap-2.5 bg-[#F3F7FC] border border-[#D4E2F1] p-3 rounded-xl"
               >
-                <p className="text-xs text-[#344A61] leading-snug">
+                <p className="text-[13.5px] text-[#344A61] leading-[1.6]">
                   Q{i + 1}. {q}
                 </p>
                 <button
                   type="button"
                   onClick={() => openPracticeInChat(item, q)}
-                  className="shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-1 rounded-lg bg-[#4A6E91] text-white active:scale-95"
+                  className="shrink-0 whitespace-nowrap text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-[#4A6E91] text-white active:scale-95"
                 >
                   연습하기
                 </button>
@@ -283,9 +283,9 @@ export function LoungeTab() {
             {item.essayKeywords.map((kw) => (
               <span
                 key={kw}
-                className="inline-flex items-center gap-0.5 text-[11px] px-2 py-0.5 rounded-full bg-[#FAF6F0] border border-[#E5D9C8] text-[#7C6A58]"
+                className="inline-flex items-center gap-0.5 text-xs px-2.5 py-1 rounded-full bg-[#FAF6F0] border border-[#E5D9C8] text-[#6E5C4A]"
               >
-                <Tag className="w-2.5 h-2.5" />
+                <Tag className="w-3 h-3" />
                 {kw}
               </span>
             ))}
@@ -510,7 +510,7 @@ export function LoungeTab() {
                 className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-[13.5px] leading-[1.65] whitespace-pre-wrap ${
                     msg.role === "user"
                       ? "bg-[#4A3B2C] text-[#FFFDF9] rounded-br-sm"
                       : "bg-[#FAF6EE] border border-[#EAE0D0] text-[#4A3B2C] rounded-bl-sm"

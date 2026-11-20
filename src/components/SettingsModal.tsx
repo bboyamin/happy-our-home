@@ -101,7 +101,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           </button>
         </div>
 
-        <div className="overflow-y-auto p-5 space-y-5">
+        <div className="overflow-y-auto p-5 modal-bottom-safe space-y-5">
           {/* 프로필 빠른 전환 */}
           <div className="space-y-2">
             <h4 className="text-xs font-bold text-[#7C6A58] inline-flex items-center gap-1">

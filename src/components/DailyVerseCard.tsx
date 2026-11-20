@@ -171,7 +171,7 @@ export function DailyVerseCard() {
             </div>
 
             {/* 하단 이전/다음 말씀 탐색 */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-t border-[#E6D9C5] bg-[#FAF6F0]">
+            <div className="flex items-center justify-between px-5 pt-3.5 modal-bottom-safe border-t border-[#E6D9C5] bg-[#FAF6F0]">
               <button
                 type="button"
                 onClick={handlePrev}

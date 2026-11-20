@@ -244,7 +244,7 @@ export function AlbumTab() {
           <form
             onSubmit={handleUploadSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 space-y-4"
+            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 modal-bottom-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base text-[#4A3B2C]">앨범에 추억 올리기 📸</h3>
@@ -379,7 +379,7 @@ export function AlbumTab() {
                               {formatRelativeTime(cm.createdAt)}
                             </span>
                           </div>
-                          <p className="text-xs text-[#4A3B2C] mt-0.5">{cm.content}</p>
+                          <p className="text-[13.5px] leading-snug text-[#4A3B2C] mt-0.5">{cm.content}</p>
                         </div>
                       </div>
                     );
@@ -390,7 +390,7 @@ export function AlbumTab() {
 
             <form
               onSubmit={handleCommentSubmit}
-              className="p-3.5 border-t border-[#E6D9C5] bg-[#FAF6F0] flex items-center gap-2 w-full min-w-0"
+              className="px-4 pt-3.5 modal-bottom-safe border-t border-[#E6D9C5] bg-[#FAF6F0] flex items-center gap-2 w-full min-w-0"
             >
               <input
                 type="text"

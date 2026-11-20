@@ -255,7 +255,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 pb-7 space-y-4"
+            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 modal-bottom-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">

@@ -328,7 +328,7 @@ export function WeekendTab() {
           <form
             onSubmit={handleAddCoupon}
             onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 space-y-4"
+            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 modal-bottom-safe space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base text-[#4A3B2C]">가족 쿠폰 선물하기 🎟️</h3>
