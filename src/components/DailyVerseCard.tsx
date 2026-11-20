@@ -62,20 +62,20 @@ export function DailyVerseCard() {
         </svg>
 
         <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-medium">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-medium whitespace-nowrap shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-[#F5B971] animate-pulse" />
               오늘의 말씀
             </span>
             <span
-              className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
                 THEME_PILL_STYLE[todayVerse.theme] || "bg-[#F3EAE0] text-[#5C4B3B]"
               }`}
             >
               {todayVerse.themeLabel}
             </span>
           </div>
-          <span className="font-hand text-sm text-[#8F7C68]">{todayStr}</span>
+          <span className="font-hand text-sm text-[#8F7C68] whitespace-nowrap shrink-0">{todayStr}</span>
         </div>
 
         <p className="font-verse text-[16px] leading-[1.72] text-[#3E3024] font-bold mb-2.5 relative z-10">
@@ -83,10 +83,10 @@ export function DailyVerseCard() {
         </p>
 
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-dashed border-[#E6D9C5] relative z-10">
-          <span className="font-verse text-xs font-bold text-[#9A6B42]">
+          <span className="font-verse text-xs font-bold text-[#9A6B42] truncate">
             — {todayVerse.ref} (개역개정)
           </span>
-          <span className="inline-flex items-center gap-1 text-xs text-[#7C6A58] bg-[#FFFDF9]/90 px-2.5 py-1 rounded-full border border-[#E5D9C8]">
+          <span className="inline-flex items-center gap-1 text-xs text-[#7C6A58] bg-[#FFFDF9]/90 px-2.5 py-1 rounded-full border border-[#E5D9C8] whitespace-nowrap shrink-0">
             <BookOpen className="w-3.5 h-3.5 text-[#C98A54]" />
             묵상 · 기도 보기
           </span>

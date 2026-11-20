@@ -222,7 +222,7 @@ export function MailboxTab() {
                     </div>
                   </div>
                   {card.unlockAt && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#8F6540]">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#8F6540] whitespace-nowrap shrink-0">
                       <Lock className="w-3 h-3" />
                       금요일 타임캡슐
                     </span>

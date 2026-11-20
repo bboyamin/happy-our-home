@@ -268,7 +268,7 @@ export function LoungeTab() {
                 <button
                   type="button"
                   onClick={() => openPracticeInChat(item, q)}
-                  className="shrink-0 text-[10px] font-bold px-2 py-1 rounded-lg bg-[#4A6E91] text-white active:scale-95"
+                  className="shrink-0 whitespace-nowrap text-[10px] font-bold px-2 py-1 rounded-lg bg-[#4A6E91] text-white active:scale-95"
                 >
                   연습하기
                 </button>

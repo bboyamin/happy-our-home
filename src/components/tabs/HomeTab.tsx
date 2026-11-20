@@ -77,15 +77,15 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
 
       {/* 2. 아들·딸 각각의 주말 상봉 D-Day */}
       <section className="doodle-card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <Calendar className="w-4 h-4 text-[#D97B66]" />
-            <h2 className="font-bold text-sm text-[#4A3B2C]">우리 아이들 집에 오는 날</h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Calendar className="w-4 h-4 text-[#D97B66] shrink-0" />
+            <h2 className="font-bold text-sm text-[#4A3B2C] truncate">우리 아이들 집에 오는 날</h2>
           </div>
           <button
             type="button"
             onClick={() => setDdayModalOpen(true)}
-            className="text-xs px-2.5 py-1 rounded-full bg-[#FAF6F0] border border-[#E5D9C8] text-[#7C6A58] inline-flex items-center gap-1 active:scale-95"
+            className="text-xs px-2.5 py-1 rounded-full bg-[#FAF6F0] border border-[#E5D9C8] text-[#7C6A58] inline-flex items-center gap-1 shrink-0 whitespace-nowrap active:scale-95"
           >
             <Plus className="w-3.5 h-3.5" />
             특별 D-Day
@@ -99,33 +99,33 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
           ].map(({ child, dday, bg, pill }) => (
             <div
               key={child.id}
-              className={`relative rounded-2xl border p-3.5 flex flex-col justify-between ${bg}`}
+              className={`relative rounded-2xl border p-3 flex flex-col justify-between min-w-0 ${bg}`}
             >
               <div className="flex items-center justify-between gap-1 mb-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <AnimalAvatar animalType={child.animalType} avatarUrl={child.avatarUrl} size={28} />
+                  <AnimalAvatar animalType={child.animalType} avatarUrl={child.avatarUrl} size={26} />
                   <span className="font-bold text-xs text-[#4A3B2C] truncate">{child.name}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => openReturnEditor(child)}
-                  className="p-1 rounded-full hover:bg-white/60 text-[#8F7C68]"
+                  className="p-1 rounded-full hover:bg-white/60 text-[#8F7C68] shrink-0"
                   title="귀가 날짜 수정"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="flex items-baseline justify-between gap-1">
-                <span className="font-hand text-3xl font-bold text-[#4A3B2C] leading-none">
+              <div className="flex items-center justify-between gap-1.5 min-w-0">
+                <span className="font-hand text-[26px] font-bold text-[#4A3B2C] leading-none whitespace-nowrap">
                   {dday.badge}
                 </span>
-                <span className={`text-[10px] font-bold text-white px-2 py-0.5 rounded-full ${pill}`}>
+                <span className={`text-[10px] font-bold text-white px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${pill}`}>
                   {child.returnDate ? "직접 설정" : "매주 금"}
                 </span>
               </div>
 
-              <p className="text-[11px] text-[#7C6A58] mt-1.5">
+              <p className="text-[11px] text-[#7C6A58] mt-1.5 truncate">
                 {dday.isToday ? "오늘 집에 오는 날! 🎉" : `${dday.prettyDate} 저녁`}
               </p>
             </div>

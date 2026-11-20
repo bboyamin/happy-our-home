@@ -82,13 +82,13 @@ export function WeekendTab() {
         </div>
 
         <form onSubmit={handleAddWish} className="space-y-2 bg-[#FAF6F0] p-3 rounded-2xl border border-[#EAE0D0]">
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 flex-wrap">
             {FOOD_CATS.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setFoodCat(cat)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                   foodCat === cat
                     ? "bg-[#4A3B2C] text-[#FFFDF9]"
                     : "bg-[#FFFDF9] text-[#7C6A58] border border-[#E5D9C8]"
@@ -158,7 +158,7 @@ export function WeekendTab() {
                     <button
                       type="button"
                       onClick={() => toggleWishAccept(w.id)}
-                      className={`text-[11px] font-bold px-2.5 py-1 rounded-full border transition-all active:scale-95 ${
+                      className={`text-[11px] font-bold px-2.5 py-1 rounded-full border whitespace-nowrap shrink-0 transition-all active:scale-95 ${
                         w.accepted
                           ? "stamp-badge text-[#487A51] border-[#5B8C64] bg-[#E5F2E3]"
                           : "bg-[#FAF6F0] border-[#DFD2BF] text-[#7C6A58]"
