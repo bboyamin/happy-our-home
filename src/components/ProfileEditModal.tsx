@@ -4,7 +4,15 @@ import React, { useRef, useState } from "react";
 import { Camera, Check, Trash2, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { ANIMAL_OPTIONS, AnimalAvatar } from "@/components/AnimalAvatar";
+import BottomSheet from "@/components/BottomSheet";
+import EmojiPickerButton from "@/components/EmojiPickerButton";
 import { AnimalType, FamilyMember } from "@/types/family";
+
+const STATUS_EMOJIS = [
+  "🍀", "😊", "📚", "😴", "☕", "🍓",
+  "🍫", "🏠", "❤️", "🌷", "🔥", "💪",
+  "🎧", "🌧️", "☀️", "🏃", "😋", "✨",
+];
 
 interface ProfileEditModalProps {
   member: FamilyMember;
@@ -83,26 +91,25 @@ export function ProfileEditModal({ member, onClose }: ProfileEditModalProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#3B2E22]/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] max-h-[90vh] flex flex-col overflow-hidden"
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-dashed border-[#E6D9C5] bg-[#FAF4E8]">
+    <BottomSheet
+      onClose={onClose}
+      sheetClassName="max-h-[90vh]"
+      headerClassName="border-b border-dashed border-[#E6D9C5] bg-[#FAF4E8]"
+      header={(requestClose) => (
+        <div className="flex items-center justify-between px-5 pt-2 pb-3.5">
           <h3 className="font-bold text-base text-[#4A3B2C]">내 프로필 & 오늘 상태</h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="p-1.5 rounded-full hover:bg-[#EFE5D5] text-[#7C6A58]"
+            aria-label="닫기"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-
-        <div className="overflow-y-auto p-5 space-y-5">
+      )}
+    >
+      <div className="overflow-y-auto p-5 space-y-5">
           {/* 사진 / 캐릭터 미리보기 */}
           <div className="flex flex-col items-center gap-3">
             <div className="relative">
@@ -189,12 +196,11 @@ export function ProfileEditModal({ member, onClose }: ProfileEditModalProps) {
               지금 내 상태 말풍선
             </label>
             <div className="flex items-center gap-2 w-full min-w-0 mb-2">
-              <input
-                type="text"
+              <EmojiPickerButton
                 value={statusEmoji}
-                onChange={(e) => setStatusEmoji(e.target.value)}
-                maxLength={4}
-                className="w-14 shrink-0 text-center px-2 py-2 rounded-xl bg-[#FAF6F0] border border-[#E2D4C0] text-lg"
+                onChange={setStatusEmoji}
+                options={STATUS_EMOJIS}
+                label="상태 이모티콘 고르기"
               />
               <input
                 type="text"
@@ -202,7 +208,7 @@ export function ProfileEditModal({ member, onClose }: ProfileEditModalProps) {
                 onChange={(e) => setStatusText(e.target.value)}
                 maxLength={32}
                 placeholder="지금 기분이나 한 줄 안부를 적어주세요"
-                className="flex-1 min-w-0 w-full px-3.5 py-2 rounded-xl bg-[#FAF6F0] border border-[#E2D4C0] text-sm text-[#4A3B2C] focus:outline-none focus:border-[#C98A54]"
+                className="flex-1 min-w-0 w-full h-[42px] px-3.5 rounded-xl bg-[#FAF6F0] border border-[#E2D4C0] text-sm text-[#4A3B2C] focus:outline-none focus:border-[#C98A54]"
               />
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -234,7 +240,6 @@ export function ProfileEditModal({ member, onClose }: ProfileEditModalProps) {
             {saving ? "저장하는 중..." : "저장하기"}
           </button>
         </div>
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

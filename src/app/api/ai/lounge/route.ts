@@ -16,10 +16,10 @@ async function callUpstageWithFallback(messages: ChatMsg[], maxTokens = 1400, te
     throw new Error("SOLAR_API_KEY 환경변수가 설정되지 않았습니다.");
   }
 
-  const preferred = process.env.SOLAR_MODEL || "solar-pro4";
-  // mini가 아닌 상위 모델(solar-pro4) 우선 시도, 계정 권한에 따라 자동 폴백
+  const preferred = process.env.SOLAR_MODEL || "solar-pro2";
+  // 설정된 모델 우선 시도, 계정 권한/모델명에 따라 자동 폴백
   const candidates = Array.from(
-    new Set([preferred, "solar-pro4", "solar-pro-4", "solar-mini4", "solar-mini4-260922"])
+    new Set([preferred, "solar-pro2", "solar-pro", "solar-pro4", "solar-mini", "solar-mini4"])
   );
 
   let lastError = "";

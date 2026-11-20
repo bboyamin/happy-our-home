@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
 import { FAMILY_VERSES, getTodayDateString, getTodayVerseIndex } from "@/data/familyVerses";
+import BottomSheet from "@/components/BottomSheet";
 
 const THEME_PILL_STYLE: Record<string, string> = {
   love: "bg-[#FADCD5] text-[#8A3F32]",
@@ -95,16 +96,13 @@ export function DailyVerseCard() {
 
       {/* 깊은 묵상 · 가족 기도문 모달 */}
       {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#3B2E22]/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] max-h-[88vh] flex flex-col overflow-hidden shadow-2xl"
-          >
-            {/* 헤더 */}
-            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-dashed border-[#E6D9C5] bg-[#FAF4E8]">
+        <BottomSheet
+          onClose={() => setModalOpen(false)}
+          containerClassName="p-0 sm:p-4"
+          sheetClassName="max-h-[88vh] shadow-2xl"
+          headerClassName="border-b border-dashed border-[#E6D9C5] bg-[#FAF4E8]"
+          header={(requestClose) => (
+            <div className="flex items-center justify-between px-5 pt-2 pb-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#C98A54]" />
                 <span className="font-bold text-sm text-[#4A3B2C]">
@@ -113,16 +111,17 @@ export function DailyVerseCard() {
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={requestClose}
                 className="p-1.5 rounded-full hover:bg-[#EFE5D5] text-[#7C6A58]"
                 aria-label="닫기"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            {/* 본문 */}
-            <div className="overflow-y-auto px-5 py-5 space-y-4">
+          )}
+        >
+          {/* 본문 */}
+          <div className="overflow-y-auto px-5 py-5 space-y-4">
               <div className="flex items-center justify-between">
                 <span
                   className={`text-xs font-semibold px-3 py-1 rounded-full ${
@@ -200,8 +199,7 @@ export function DailyVerseCard() {
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
-          </div>
-        </div>
+        </BottomSheet>
       )}
     </>
   );

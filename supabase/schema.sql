@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS family_members (
   status_text TEXT NOT NULL DEFAULT '오늘도 파이팅!',
   return_date TEXT, -- 자녀별 주말 귀가 예정일 (YYYY-MM-DD, 비어 있으면 매주 금요일 자동 계산)
   custom_dday_label TEXT,
+  pin_code TEXT, -- 개인별 4자리 PIN 번호 (프로필 전환 보호)
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

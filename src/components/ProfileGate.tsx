@@ -1,11 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
+import { Lock } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
+import PinModal from "@/components/PinModal";
+import { FamilyMember } from "@/types/family";
 
 export function ProfileGate() {
-  const { members, selectMember } = useFamily();
+  const { members, selectMember, updateMemberPin } = useFamily();
+  const [selectedForPin, setSelectedForPin] = useState<FamilyMember | null>(null);
 
   return (
     <div className="min-h-dvh diary-paper-bg flex flex-col items-center justify-center px-6 py-10">
@@ -27,9 +31,11 @@ export function ProfileGate() {
 
         <div className="doodle-card washi-tape p-5 pt-6">
           <p className="text-sm font-medium text-[#5C4B3B] mb-4">
-            암호 없이 바로 들어오세요!
+            내 프로필을 골라 입장해 주세요!
             <br />
-            <span className="text-xs text-[#8F7C68]">오늘 접속한 내 프로필을 골라주세요</span>
+            <span className="text-xs text-[#8F7C68]">
+              각자 4자리 PIN으로 안전하게 지켜져요 🔒
+            </span>
           </p>
 
           <div className="grid grid-cols-2 gap-3.5">
@@ -37,9 +43,17 @@ export function ProfileGate() {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => selectMember(m.id)}
-                className="group flex flex-col items-center p-4 rounded-2xl bg-[#FAF6F0] border-2 border-[#E6D9C7] hover:border-[#D99B88] hover:bg-[#FFF9F5] transition-all active:scale-95"
+                onClick={() => setSelectedForPin(m)}
+                className="relative group flex flex-col items-center p-4 rounded-2xl bg-[#FAF6F0] border-2 border-[#E6D9C7] hover:border-[#D99B88] hover:bg-[#FFF9F5] transition-all active:scale-95"
               >
+                {m.pinCode && (
+                  <span
+                    className="absolute top-2.5 right-2.5 text-[#A69583]"
+                    title="PIN 보호됨"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                  </span>
+                )}
                 <AnimalAvatar
                   animalType={m.animalType}
                   avatarUrl={m.avatarUrl}
@@ -58,9 +72,26 @@ export function ProfileGate() {
         </div>
 
         <p className="font-hand text-sm text-[#9A8875]">
-          프로필 사진과 이름은 들어와서 언제든 바꿀 수 있어요 ✨
+          내 폰에서는 한 번만 입장하면 계속 유지돼요 ✨
         </p>
       </div>
+
+      {selectedForPin && (
+        <PinModal
+          member={selectedForPin}
+          mode={selectedForPin.pinCode ? "verify" : "setup"}
+          onClose={() => setSelectedForPin(null)}
+          onSuccess={async (newPin) => {
+            const target = selectedForPin;
+            if (newPin) {
+              const ok = await updateMemberPin(target.id, newPin);
+              if (!ok) return;
+            }
+            setSelectedForPin(null);
+            selectMember(target.id);
+          }}
+        />
+      )}
     </div>
   );
 }

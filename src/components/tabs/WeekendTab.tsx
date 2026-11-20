@@ -4,7 +4,15 @@ import React, { useState } from "react";
 import { Check, CheckSquare, Plus, Square, Ticket, Trash2, UtensilsCrossed, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
+import BottomSheet from "@/components/BottomSheet";
+import EmojiPickerButton from "@/components/EmojiPickerButton";
 import { MemberId, WeekendWish } from "@/types/family";
+
+const COUPON_EMOJIS = [
+  "🎟️", "🚗", "🧋", "🍗", "💆", "🎬",
+  "🍕", "🍰", "🛍️", "🎮", "🍜", "☕",
+  "💐", "🎁", "👑", "❤️", "🍓", "✨",
+];
 
 const FOOD_CATS: WeekendWish["category"][] = ["집밥", "간식", "외식", "야식"];
 
@@ -321,21 +329,24 @@ export function WeekendTab() {
 
       {/* 쿠폰 선물 모달 */}
       {couponModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[#3B2E22]/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center"
-          onClick={() => setCouponModalOpen(false)}
-        >
-          <form
-            onSubmit={handleAddCoupon}
-            onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 modal-bottom-safe space-y-4"
-          >
-            <div className="flex items-center justify-between">
+        <BottomSheet
+          onClose={() => setCouponModalOpen(false)}
+          onSubmit={handleAddCoupon}
+          header={(requestClose) => (
+            <div className="flex items-center justify-between px-5 pt-2 pb-2">
               <h3 className="font-bold text-base text-[#4A3B2C]">가족 쿠폰 선물하기 🎟️</h3>
-              <button type="button" onClick={() => setCouponModalOpen(false)} className="text-[#7C6A58]">
+              <button
+                type="button"
+                onClick={requestClose}
+                className="p-1 text-[#7C6A58]"
+                aria-label="닫기"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
+          )}
+        >
+          <div className="px-5 pt-2 modal-bottom-safe space-y-4">
 
             <div>
               <label className="block text-xs font-bold text-[#7C6A58] mb-1.5">누구에게 줄까요?</label>
@@ -379,12 +390,11 @@ export function WeekendTab() {
             </div>
 
             <div className="flex items-center gap-2 w-full min-w-0">
-              <input
-                type="text"
+              <EmojiPickerButton
                 value={cpEmoji}
-                onChange={(e) => setCpEmoji(e.target.value)}
-                maxLength={4}
-                className="w-12 shrink-0 text-center py-2 rounded-xl bg-[#FAF6F0] border border-[#E2D4C0]"
+                onChange={setCpEmoji}
+                options={COUPON_EMOJIS}
+                label="쿠폰 이모티콘 고르기"
               />
               <input
                 type="text"
@@ -392,7 +402,7 @@ export function WeekendTab() {
                 onChange={(e) => setCpTitle(e.target.value)}
                 required
                 placeholder="쿠폰 이름"
-                className="flex-1 min-w-0 w-full px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#E2D4C0] text-sm"
+                className="flex-1 min-w-0 w-full h-[42px] px-3 rounded-xl bg-[#FAF6F0] border border-[#E2D4C0] text-sm"
               />
             </div>
 
@@ -410,8 +420,8 @@ export function WeekendTab() {
             >
               쿠폰 선물하기
             </button>
-          </form>
-        </div>
+          </div>
+        </BottomSheet>
       )}
     </div>
   );

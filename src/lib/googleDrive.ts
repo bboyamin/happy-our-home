@@ -89,3 +89,11 @@ export async function getDriveFileMedia(fileId: string): Promise<{
     name: meta.data.name || "file",
   };
 }
+
+export async function trashDriveFile(fileId: string): Promise<void> {
+  const drive = getDriveClient();
+  await drive.files.update({
+    fileId,
+    requestBody: { trashed: true },
+  });
+}

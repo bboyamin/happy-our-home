@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Camera, Cloud, FileText, Heart, Loader2, MessageCircle, Send, Upload, X } from "lucide-react";
+import { Camera, Cloud, FileText, Heart, Loader2, MessageCircle, Send, Trash2, Upload, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
+import BottomSheet from "@/components/BottomSheet";
 import { formatRelativeTime } from "@/lib/dateUtils";
 import { AlbumItem } from "@/types/family";
 
@@ -12,7 +13,11 @@ export function AlbumTab() {
     currentMemberId,
     getMember,
     albums,
+    hasMoreAlbums,
+    loadingMoreAlbums,
+    loadMoreAlbums,
     addAlbumItem,
+    deleteAlbumItem,
     toggleAlbumLike,
     addAlbumComment,
     showToast,
@@ -85,7 +90,21 @@ export function AlbumTab() {
     }
   };
 
-  const activeDetail = detailItem ? albums.find((a) => a.id === detailItem.id) || detailItem : null;
+  const activeDetail = detailItem ? albums.find((a) => a.id === detailItem.id) || null : null;
+
+  const canDeleteItem = (item: AlbumItem) =>
+    currentMemberId === item.uploadedBy || currentMemberId === "dad" || currentMemberId === "mom";
+
+  const handleDeleteAlbum = async (item: AlbumItem) => {
+    const msg = item.driveFileId
+      ? "이 추억을 앨범에서 삭제할까요?\n(구글 드라이브 원본 파일도 휴지통으로 이동해요)"
+      : "이 추억을 앨범에서 삭제할까요?";
+    if (!window.confirm(msg)) return;
+    if (detailItem?.id === item.id) {
+      setDetailItem(null);
+    }
+    await deleteAlbumItem(item.id);
+  };
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,38 +245,67 @@ export function AlbumTab() {
                         <MessageCircle className="w-3.5 h-3.5" />
                         {item.comments.length}
                       </button>
+                      {canDeleteItem(item) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAlbum(item)}
+                          className="p-1.5 rounded-full text-[#B8A795] hover:text-[#C95B4A] hover:bg-[#FDF0ED] transition-colors"
+                          aria-label="삭제"
+                          title="삭제"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
               </article>
             );
           })}
+
+          {hasMoreAlbums && (
+            <button
+              type="button"
+              disabled={loadingMoreAlbums}
+              onClick={() => loadMoreAlbums()}
+              className="w-full py-3 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] inline-flex items-center justify-center gap-2 active:scale-[0.99] disabled:opacity-60"
+            >
+              {loadingMoreAlbums ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  이전 추억 불러오는 중...
+                </>
+              ) : (
+                "이전 추억 더 보기 📸"
+              )}
+            </button>
+          )}
         </div>
       )}
 
       {/* 업로드 확인 모달 */}
       {uploadModalOpen && selectedFile && (
-        <div
-          className="fixed inset-0 z-50 bg-[#3B2E22]/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center"
-          onClick={() => !uploading && setUploadModalOpen(false)}
-        >
-          <form
-            onSubmit={handleUploadSubmit}
-            onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] p-5 modal-bottom-safe space-y-4"
-          >
-            <div className="flex items-center justify-between">
+        <BottomSheet
+          onClose={() => !uploading && setUploadModalOpen(false)}
+          disabled={uploading}
+          backdropClassName="bg-[#3B2E22]/55 backdrop-blur-[2px]"
+          onSubmit={handleUploadSubmit}
+          header={(requestClose) => (
+            <div className="flex items-center justify-between px-5 pt-2 pb-2">
               <h3 className="font-bold text-base text-[#4A3B2C]">앨범에 추억 올리기 📸</h3>
               <button
                 type="button"
                 disabled={uploading}
-                onClick={() => setUploadModalOpen(false)}
-                className="text-[#7C6A58]"
+                onClick={requestClose}
+                className="p-1 text-[#7C6A58]"
+                aria-label="닫기"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
+          )}
+        >
+          <div className="px-5 pt-2 modal-bottom-safe space-y-4">
             {localPreview ? (
               <div className="rounded-2xl overflow-hidden border border-[#E5D9C8] max-h-56 bg-[#FAF6F0] flex items-center justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -301,34 +349,47 @@ export function AlbumTab() {
                 "앨범에 올리기"
               )}
             </button>
-          </form>
-        </div>
+          </div>
+        </BottomSheet>
       )}
 
       {/* 상세 미리보기 + 가족 댓글 모달 */}
       {activeDetail && (
-        <div
-          className="fixed inset-0 z-50 bg-[#2C2219]/75 backdrop-blur-xs flex items-end sm:items-center justify-center"
-          onClick={() => setDetailItem(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="animate-pop-in w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] max-h-[90vh] flex flex-col overflow-hidden"
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E6D9C5] bg-[#FAF4E8]">
+        <BottomSheet
+          onClose={() => setDetailItem(null)}
+          backdropClassName="bg-[#2C2219]/75 backdrop-blur-xs"
+          sheetClassName="max-h-[90vh]"
+          headerClassName="border-b border-[#E6D9C5] bg-[#FAF4E8]"
+          header={(requestClose) => (
+            <div className="flex items-center justify-between gap-2 px-5 pt-2 pb-3">
               <span className="font-bold text-sm text-[#4A3B2C] truncate">
                 {activeDetail.caption || activeDetail.fileName}
               </span>
-              <button
-                type="button"
-                onClick={() => setDetailItem(null)}
-                className="p-1 text-[#7C6A58]"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {canDeleteItem(activeDetail) && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAlbum(activeDetail)}
+                    className="p-1.5 rounded-full text-[#A69583] hover:text-[#C95B4A] hover:bg-[#FDF0ED]"
+                    aria-label="삭제"
+                    title="삭제"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="p-1 text-[#7C6A58]"
+                  aria-label="닫기"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
-
-            <div className="overflow-y-auto p-4 space-y-4">
+          )}
+        >
+          <div className="overflow-y-auto p-4 space-y-4">
               {activeDetail.mimeType.startsWith("image/") ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -406,8 +467,7 @@ export function AlbumTab() {
                 <Send className="w-4 h-4" />
               </button>
             </form>
-          </div>
-        </div>
+        </BottomSheet>
       )}
     </div>
   );

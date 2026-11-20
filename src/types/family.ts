@@ -19,6 +19,7 @@ export interface FamilyMember {
   statusEmoji: string;
   statusText: string;
   returnDate?: string | null; // YYYY-MM-DD (for son / daughter)
+  pinCode?: string | null; // 4-digit PIN for profile protection
   updatedAt: string;
 }
 

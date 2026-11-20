@@ -1,4 +1,4 @@
-const CACHE_NAME = "happy-our-home-v1";
+const CACHE_NAME = "happy-our-home-v2";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -56,7 +56,8 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icon.svg",
       badge: "/icon.svg",
-      tag: payload.tag || "happy-home-notice",
+      tag: payload.tag || `happy-home-${Date.now()}`,
+      renotify: true,
       data: { url: payload.url || "/" },
     })
   );

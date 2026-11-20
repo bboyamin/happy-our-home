@@ -41,6 +41,17 @@ select {
   box-sizing: border-box;
 }
 
+input[type="date"],
+input[type="time"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+}
+
 /* 따뜻한 다이어리 종이 도트 질감 */
 .diary-paper-bg {
   background-color: var(--paper-bg);
@@ -156,6 +167,15 @@ select {
   animation: floatSlow 3.6s ease-in-out infinite;
 }
 
+@keyframes floatBubble {
+  0%, 100% { transform: translateY(0px) rotate(-0.8deg); }
+  50% { transform: translateY(-5px) rotate(0.8deg); }
+}
+
+.animate-float-bubble {
+  animation: floatBubble 3.2s ease-in-out infinite;
+}
+
 @keyframes popIn {
   0% { transform: scale(0.92); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
@@ -163,6 +183,30 @@ select {
 
 .animate-pop-in {
   animation: popIn 0.22s ease-out;
+}
+
+@keyframes sheetUp {
+  0% { transform: translateY(100%); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes backdropFadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.animate-sheet-up {
+  animation: sheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-backdrop-in {
+  animation: backdropFadeIn 0.2s ease-out;
+}
+
+@media (min-width: 640px) {
+  .animate-sheet-up {
+    animation: popIn 0.22s ease-out;
+  }
 }
 
 /* 스크롤바 숨김 */

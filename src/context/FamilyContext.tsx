@@ -207,6 +207,7 @@ interface FamilyContextValue {
     id: MemberId,
     patch: Partial<Pick<FamilyMember, "name" | "animalType" | "avatarUrl" | "statusEmoji" | "statusText" | "returnDate">>
   ) => Promise<void>;
+  updateMemberPin: (id: MemberId, pinCode: string | null) => Promise<boolean>;
 
   pokes: PokeItem[];
   sendPoke: (toId: MemberId, emoji: string, label: string) => Promise<void>;
@@ -239,7 +240,11 @@ interface FamilyContextValue {
   useCoupon: (id: string) => Promise<void>;
 
   albums: AlbumItem[];
+  hasMoreAlbums: boolean;
+  loadingMoreAlbums: boolean;
+  loadMoreAlbums: () => Promise<void>;
   addAlbumItem: (item: Omit<AlbumItem, "id" | "likes" | "comments" | "createdAt">) => Promise<void>;
+  deleteAlbumItem: (id: string) => Promise<void>;
   toggleAlbumLike: (id: string) => Promise<void>;
   addAlbumComment: (albumId: string, content: string) => Promise<void>;
 
@@ -268,6 +273,8 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const [packing, setPacking] = useState<PackingItem[]>(SEED_PACKING);
   const [coupons, setCoupons] = useState<FamilyCoupon[]>(SEED_COUPONS);
   const [albums, setAlbums] = useState<AlbumItem[]>([]);
+  const [hasMoreAlbums, setHasMoreAlbums] = useState(false);
+  const [loadingMoreAlbums, setLoadingMoreAlbums] = useState(false);
   const [lounge, setLounge] = useState<LoungeItem[]>(DEFAULT_LOUNGE_ITEMS);
   const [specialDdays, setSpecialDdays] = useState<SpecialDday[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -331,6 +338,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         statusEmoji: m.status_emoji || "🍀",
         statusText: m.status_text || "",
         returnDate: m.return_date,
+        pinCode: m.pin_code || null,
         updatedAt: m.updated_at,
       }));
       mapped.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -450,6 +458,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           createdAt: al.created_at,
         }))
       );
+      setHasMoreAlbums(albRes.data.length >= 60);
     }
 
     if (lngRes.data && lngRes.data.length > 0) {
@@ -612,6 +621,31 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const updateMemberPin = useCallback(
+    async (id: MemberId, pinCode: string | null): Promise<boolean> => {
+      const nowIso = new Date().toISOString();
+      setMembers((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, pinCode, updatedAt: nowIso } : m))
+      );
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        const { error } = await sb
+          .from("family_members")
+          .update({ pin_code: pinCode, updated_at: nowIso })
+          .eq("id", id);
+        if (error) {
+          console.error("[updateMemberPin error]", error);
+          showToast("DB에 pin_code 컬럼을 추가한 뒤 다시 시도해 주세요");
+          return false;
+        }
+      }
+      showToast(pinCode ? "4자리 PIN이 저장되었어요 🔒" : "PIN이 해제되었어요");
+      return true;
+    },
+    [showToast]
+  );
+
   const sendPoke = useCallback(
     async (toId: MemberId, emoji: string, label: string) => {
       if (!currentMemberId) return;
@@ -679,11 +713,11 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       }
 
       const sender = getMember(currentMemberId);
-      showToast(data.unlockAt ? "금요일 밤 타임캡슐 엽서를 넣었어요 💌" : "따뜻한 엽서를 보냈어요 💌");
+      showToast(data.unlockAt ? "타임캡슐 엽서를 우체통에 넣었어요 🔒" : "따뜻한 엽서를 보냈어요 💌");
       void sendFamilyPush({
         title: "행복우리집 우체통 💌",
         message: data.unlockAt
-          ? `${sender.name}님이 금요일 밤 타임캡슐 엽서를 남겼어요!`
+          ? `${sender.name}님이 타임캡슐 엽서를 남겼어요!`
           : `${sender.name}님이 따뜻한 엽서를 보냈어요.`,
         targetMemberId: data.toId,
         excludeMemberId: currentMemberId,
@@ -969,6 +1003,87 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     [getMember, showToast]
   );
 
+  const loadMoreAlbums = useCallback(async () => {
+    const sb = getSupabaseClient();
+    if (!sb || loadingMoreAlbums || !hasMoreAlbums) return;
+    setLoadingMoreAlbums(true);
+    try {
+      const from = albums.length;
+      const to = from + 59;
+      const { data: moreRows } = await sb
+        .from("album_items")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .range(from, to);
+
+      if (!moreRows || moreRows.length === 0) {
+        setHasMoreAlbums(false);
+        return;
+      }
+
+      const ids = moreRows.map((r) => r.id);
+      const { data: moreComments } = await sb
+        .from("album_comments")
+        .select("*")
+        .in("album_id", ids)
+        .order("created_at", { ascending: true });
+
+      const commentsByAlbum: Record<string, AlbumItem["comments"]> = {};
+      (moreComments || []).forEach((cm) => {
+        if (!commentsByAlbum[cm.album_id]) commentsByAlbum[cm.album_id] = [];
+        commentsByAlbum[cm.album_id].push({
+          id: cm.id,
+          albumId: cm.album_id,
+          memberId: cm.member_id,
+          content: cm.content,
+          createdAt: cm.created_at,
+        });
+      });
+
+      const mapped: AlbumItem[] = moreRows.map((al) => ({
+        id: al.id,
+        driveFileId: al.drive_file_id,
+        fileName: al.file_name,
+        mimeType: al.mime_type || "image/jpeg",
+        previewUrl: al.preview_url,
+        caption: al.caption || "",
+        uploadedBy: al.uploaded_by,
+        takenLabel: al.taken_label || "",
+        likes: al.likes || [],
+        comments: commentsByAlbum[al.id] || [],
+        createdAt: al.created_at,
+      }));
+
+      setAlbums((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        return [...prev, ...mapped.filter((m) => !existingIds.has(m.id))];
+      });
+      setHasMoreAlbums(moreRows.length >= 60);
+    } finally {
+      setLoadingMoreAlbums(false);
+    }
+  }, [albums.length, hasMoreAlbums, loadingMoreAlbums]);
+
+  const deleteAlbumItem = useCallback(
+    async (id: string) => {
+      const target = albums.find((a) => a.id === id);
+      setAlbums((prev) => prev.filter((a) => a.id !== id));
+
+      if (target?.driveFileId) {
+        fetch(`/api/drive/file/${encodeURIComponent(target.driveFileId)}`, {
+          method: "DELETE",
+        }).catch(() => {});
+      }
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb.from("album_items").delete().eq("id", id);
+      }
+      showToast("앨범에서 삭제했어요 🗑️");
+    },
+    [albums, showToast]
+  );
+
   const toggleAlbumLike = useCallback(
     async (id: string) => {
       if (!currentMemberId) return;
@@ -1085,6 +1200,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         members,
         getMember,
         updateMemberProfile,
+        updateMemberPin,
         pokes,
         sendPoke,
         postcards,
@@ -1105,7 +1221,11 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         addCoupon,
         useCoupon,
         albums,
+        hasMoreAlbums,
+        loadingMoreAlbums,
+        loadMoreAlbums,
         addAlbumItem,
+        deleteAlbumItem,
         toggleAlbumLike,
         addAlbumComment,
         lounge,

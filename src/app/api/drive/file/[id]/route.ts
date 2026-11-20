@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDriveFileMedia, isDriveConfigured } from "@/lib/googleDrive";
+import { getDriveFileMedia, isDriveConfigured, trashDriveFile } from "@/lib/googleDrive";
 
 export async function GET(
   _req: NextRequest,
@@ -35,5 +35,27 @@ export async function GET(
       { error: "파일을 불러올 수 없습니다." },
       { status: 404 }
     );
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    if (!isDriveConfigured()) {
+      return NextResponse.json({ success: true, skipped: true });
+    }
+
+    const { id } = await context.params;
+    if (!id) {
+      return NextResponse.json({ error: "파일 ID가 필요합니다." }, { status: 400 });
+    }
+
+    await trashDriveFile(id);
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    console.error("[/api/drive/file DELETE error]", err);
+    return NextResponse.json({ success: false }, { status: 500 });
   }
 }
