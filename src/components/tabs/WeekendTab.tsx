@@ -172,7 +172,9 @@ export function WeekendTab() {
                           : "bg-[#FAF6F0] border-[#DFD2BF] text-[#7C6A58]"
                       }`}
                     >
-                      {w.accepted ? "👩‍🍳 접수완료" : "접수하기"}
+                      {w.accepted
+                        ? `👩‍🍳 ${w.acceptedBy ? getMember(w.acceptedBy).name : ""} 접수완료`
+                        : "접수하기"}
                     </button>
                     <button
                       type="button"

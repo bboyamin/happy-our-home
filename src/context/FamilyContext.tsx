@@ -173,7 +173,11 @@ interface LocalBundle {
 
 function makeUid(): string {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 async function sendFamilyPush(payload: {
@@ -688,6 +692,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("pokes").insert({
+          id: newItem.id,
           from_id: currentMemberId,
           to_id: toId,
           emoji,
@@ -731,6 +736,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("postcards").insert({
+          id: newCard.id,
           from_id: currentMemberId,
           to_id: data.toId,
           paper_color: data.paperColor,
@@ -757,24 +763,38 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const togglePostcardLike = useCallback(
     async (id: string) => {
       if (!currentMemberId) return;
-      let nextLikes: MemberId[] = [];
+      const target = postcards.find((c) => c.id === id);
+      if (!target) return;
+
+      const exists = target.likes.includes(currentMemberId);
+      const optimisticLikes: MemberId[] = exists
+        ? target.likes.filter((x) => x !== currentMemberId)
+        : [...target.likes, currentMemberId];
+
       setPostcards((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          const exists = c.likes.includes(currentMemberId);
-          nextLikes = exists
-            ? c.likes.filter((x) => x !== currentMemberId)
-            : [...c.likes, currentMemberId];
-          return { ...c, likes: nextLikes };
-        })
+        prev.map((c) => (c.id === id ? { ...c, likes: optimisticLikes } : c))
       );
 
       const sb = getSupabaseClient();
       if (sb) {
-        await sb.from("postcards").update({ likes: nextLikes }).eq("id", id);
+        const { data: latest } = await sb
+          .from("postcards")
+          .select("likes")
+          .eq("id", id)
+          .single();
+        const baseLikes: MemberId[] = Array.isArray(latest?.likes) ? latest.likes : target.likes;
+        const alreadyInDb = baseLikes.includes(currentMemberId);
+        const mergedLikes: MemberId[] = alreadyInDb
+          ? baseLikes.filter((x) => x !== currentMemberId)
+          : [...baseLikes, currentMemberId];
+
+        await sb.from("postcards").update({ likes: mergedLikes }).eq("id", id);
+        setPostcards((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, likes: mergedLikes } : c))
+        );
       }
     },
-    [currentMemberId]
+    [currentMemberId, postcards]
   );
 
   const saveQuestionAnswer = useCallback(
@@ -782,6 +802,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (!currentMemberId || !answer.trim()) return;
       const trimmed = answer.trim();
       const nowIso = new Date().toISOString();
+      const existing = answers.find(
+        (a) => a.questionKey === questionKey && a.memberId === currentMemberId
+      );
+      const itemId = existing?.id || makeUid();
 
       setAnswers((prev) => {
         const idx = prev.findIndex(
@@ -795,7 +819,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         return [
           ...prev,
           {
-            id: makeUid(),
+            id: itemId,
             questionKey,
             questionText,
             memberId: currentMemberId,
@@ -810,6 +834,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (sb) {
         await sb.from("question_answers").upsert(
           {
+            id: itemId,
             question_key: questionKey,
             question_text: questionText,
             member_id: currentMemberId,
@@ -817,32 +842,48 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           },
           { onConflict: "question_key,member_id" }
         );
+        void loadFromSupabase();
       }
       showToast("오늘의 질문에 답했어요 ✏️");
     },
-    [currentMemberId, showToast]
+    [answers, currentMemberId, loadFromSupabase, showToast]
   );
 
   const toggleAnswerHeart = useCallback(
     async (id: string) => {
       if (!currentMemberId) return;
-      let nextHearts: MemberId[] = [];
+      const target = answers.find((a) => a.id === id);
+      if (!target) return;
+
+      const exists = target.hearts.includes(currentMemberId);
+      const optimisticHearts: MemberId[] = exists
+        ? target.hearts.filter((x) => x !== currentMemberId)
+        : [...target.hearts, currentMemberId];
+
       setAnswers((prev) =>
-        prev.map((a) => {
-          if (a.id !== id) return a;
-          const exists = a.hearts.includes(currentMemberId);
-          nextHearts = exists
-            ? a.hearts.filter((x) => x !== currentMemberId)
-            : [...a.hearts, currentMemberId];
-          return { ...a, hearts: nextHearts };
-        })
+        prev.map((a) => (a.id === id ? { ...a, hearts: optimisticHearts } : a))
       );
+
       const sb = getSupabaseClient();
       if (sb) {
-        await sb.from("question_answers").update({ hearts: nextHearts }).eq("id", id);
+        const { data: latest } = await sb
+          .from("question_answers")
+          .select("hearts")
+          .eq("id", id)
+          .single();
+        const baseHearts: MemberId[] = Array.isArray(latest?.hearts) ? latest.hearts : target.hearts;
+        const alreadyInDb = baseHearts.includes(currentMemberId);
+        const mergedHearts: MemberId[] = alreadyInDb
+          ? baseHearts.filter((x) => x !== currentMemberId)
+          : [...baseHearts, currentMemberId];
+
+        await sb.from("question_answers").update({ hearts: mergedHearts }).eq("id", id);
+        setAnswers((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, hearts: mergedHearts } : a))
+        );
       }
     },
-    [currentMemberId]
+    [answers, currentMemberId]
   );
 
   const addWish = useCallback(
@@ -863,6 +904,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("weekend_wishes").insert({
+          id: item.id,
           member_id: currentMemberId,
           food_name: item.foodName,
           category,
@@ -884,16 +926,18 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const toggleWishAccept = useCallback(
     async (id: string) => {
       if (!currentMemberId) return;
-      let nextAccepted = false;
-      let nextBy: MemberId | null = null;
+      const target = wishes.find((w) => w.id === id);
+      if (!target) return;
+
+      const nextAccepted = !target.accepted;
+      const nextBy: MemberId | null = nextAccepted ? currentMemberId : null;
+
       setWishes((prev) =>
-        prev.map((w) => {
-          if (w.id !== id) return w;
-          nextAccepted = !w.accepted;
-          nextBy = nextAccepted ? currentMemberId : null;
-          return { ...w, accepted: nextAccepted, acceptedBy: nextBy };
-        })
+        prev.map((w) =>
+          w.id === id ? { ...w, accepted: nextAccepted, acceptedBy: nextBy } : w
+        )
       );
+
       const sb = getSupabaseClient();
       if (sb) {
         await sb
@@ -901,9 +945,21 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           .update({ accepted: nextAccepted, accepted_by: nextBy })
           .eq("id", id);
       }
-      if (nextAccepted) showToast("접수 완료 도장 쾅! 👩‍🍳");
+
+      if (nextAccepted) {
+        showToast("접수 완료 도장 쾅! 👩‍🍳");
+        if (target.memberId !== currentMemberId) {
+          const acceptor = getMember(currentMemberId);
+          void sendFamilyPush({
+            title: "주말 메뉴 접수 완료 👩‍🍳",
+            message: `${acceptor.name}님이 '${target.foodName}' 메뉴를 접수했어요!`,
+            targetMemberId: target.memberId,
+            url: "/?tab=weekend",
+          });
+        }
+      }
     },
-    [currentMemberId, showToast]
+    [currentMemberId, getMember, showToast, wishes]
   );
 
   const deleteWish = useCallback(async (id: string) => {
@@ -926,6 +982,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("packing_items").insert({
+          id: item.id,
           member_id: currentMemberId,
           item_text: item.itemText,
         });
@@ -934,18 +991,20 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     [currentMemberId]
   );
 
-  const togglePackingItem = useCallback(async (id: string) => {
-    let nextVal = false;
-    setPacking((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p;
-        nextVal = !p.checked;
-        return { ...p, checked: nextVal };
-      })
-    );
-    const sb = getSupabaseClient();
-    if (sb) await sb.from("packing_items").update({ checked: nextVal }).eq("id", id);
-  }, []);
+  const togglePackingItem = useCallback(
+    async (id: string) => {
+      const target = packing.find((p) => p.id === id);
+      if (!target) return;
+      const nextVal = !target.checked;
+
+      setPacking((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, checked: nextVal } : p))
+      );
+      const sb = getSupabaseClient();
+      if (sb) await sb.from("packing_items").update({ checked: nextVal }).eq("id", id);
+    },
+    [packing]
+  );
 
   const deletePackingItem = useCallback(async (id: string) => {
     setPacking((prev) => prev.filter((p) => p.id !== id));
@@ -971,6 +1030,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("family_coupons").insert({
+          id: cp.id,
           from_id: currentMemberId,
           to_id: toId,
           title: cp.title,
@@ -978,8 +1038,15 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           description: cp.description,
         });
       }
+      const sender = getMember(currentMemberId);
       const receiver = getMember(toId);
       showToast(`${receiver.name}에게 쿠폰을 선물했어요 🎟️`);
+      void sendFamilyPush({
+        title: `가족 쿠폰 도착 ${cp.emoji}`,
+        message: `${sender.name}님이 '${cp.title}' 쿠폰을 선물했어요!`,
+        targetMemberId: toId,
+        url: "/?tab=weekend",
+      });
     },
     [currentMemberId, getMember, showToast]
   );
@@ -1012,6 +1079,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("album_items").insert({
+          id: newItem.id,
           drive_file_id: item.driveFileId || null,
           file_name: item.fileName,
           mime_type: item.mimeType,
@@ -1117,21 +1185,38 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const toggleAlbumLike = useCallback(
     async (id: string) => {
       if (!currentMemberId) return;
-      let nextLikes: MemberId[] = [];
+      const target = albums.find((a) => a.id === id);
+      if (!target) return;
+
+      const exists = target.likes.includes(currentMemberId);
+      const optimisticLikes: MemberId[] = exists
+        ? target.likes.filter((x) => x !== currentMemberId)
+        : [...target.likes, currentMemberId];
+
       setAlbums((prev) =>
-        prev.map((a) => {
-          if (a.id !== id) return a;
-          const exists = a.likes.includes(currentMemberId);
-          nextLikes = exists
-            ? a.likes.filter((x) => x !== currentMemberId)
-            : [...a.likes, currentMemberId];
-          return { ...a, likes: nextLikes };
-        })
+        prev.map((a) => (a.id === id ? { ...a, likes: optimisticLikes } : a))
       );
+
       const sb = getSupabaseClient();
-      if (sb) await sb.from("album_items").update({ likes: nextLikes }).eq("id", id);
+      if (sb) {
+        const { data: latest } = await sb
+          .from("album_items")
+          .select("likes")
+          .eq("id", id)
+          .single();
+        const baseLikes: MemberId[] = Array.isArray(latest?.likes) ? latest.likes : target.likes;
+        const alreadyInDb = baseLikes.includes(currentMemberId);
+        const mergedLikes: MemberId[] = alreadyInDb
+          ? baseLikes.filter((x) => x !== currentMemberId)
+          : [...baseLikes, currentMemberId];
+
+        await sb.from("album_items").update({ likes: mergedLikes }).eq("id", id);
+        setAlbums((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, likes: mergedLikes } : a))
+        );
+      }
     },
-    [currentMemberId]
+    [albums, currentMemberId]
   );
 
   const addAlbumComment = useCallback(
@@ -1150,6 +1235,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("album_comments").insert({
+          id: cmt.id,
           album_id: albumId,
           member_id: currentMemberId,
           content: cmt.content,
@@ -1170,6 +1256,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("lounge_items").insert({
+          id: newItem.id,
           kind: item.kind,
           owner_id: item.ownerId,
           category: item.category,
@@ -1199,6 +1286,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sb = getSupabaseClient();
       if (sb) {
         await sb.from("special_ddays").insert({
+          id: item.id,
           title: item.title,
           target_date: item.targetDate,
           emoji: item.emoji,
