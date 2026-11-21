@@ -244,7 +244,7 @@ export function MailboxTab() {
       </section>
 
       {/* 2. 따뜻한 가족 우체통 (엽서 & 금요일 밤 타임캡슐) */}
-      <section className="space-y-3">
+      <section id="section-postcards" className="space-y-3 scroll-mt-16">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">
             <Mail className="w-4 h-4 text-[#D97B66]" />

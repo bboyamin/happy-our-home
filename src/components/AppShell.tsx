@@ -128,37 +128,86 @@ export function AppShell() {
     };
   }, [profileEditOpen, settingsOpen]);
 
-  // 알림 클릭으로 앱을 열었을 때 (?tab=album 등) 해당 메뉴로 바로 이동
+  const navigateToTarget = useCallback(
+    (tab: AppTab, section?: string | null) => {
+      setActiveTab(tab);
+      setProfileEditOpen(false);
+      setSettingsOpen(false);
+      void refreshData();
+
+      if (section) {
+        window.setTimeout(() => {
+          const el = document.getElementById(`section-${section}`);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }, 180);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [refreshData]
+  );
+
+  // 알림 클릭으로 앱을 열었을 때 (URL 쿼리 + SW postMessage + Cache pending-nav 3중 보장)
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const applyTabFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
       const tab = parseTabParam(params.get("tab"));
+      const section = params.get("section");
       if (tab) {
-        setActiveTab(tab);
-        setProfileEditOpen(false);
-        setSettingsOpen(false);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        void refreshData();
-        // 주소창 깔끔하게 정리
+        navigateToTarget(tab, section);
         window.history.replaceState({}, "", "/");
       }
     };
 
+    const consumePendingNavFromCache = async () => {
+      if (!("caches" in window)) return;
+      try {
+        const navCache = await caches.open("happy-home-nav-v1");
+        const res = await navCache.match("/__pending_nav__");
+        if (!res) return;
+        await navCache.delete("/__pending_nav__");
+        const data = (await res.json()) as { tab?: string; section?: string; ts?: number };
+        // 최근 30초 이내에 클릭한 알림만 반영
+        if (data.ts && Date.now() - data.ts < 30000) {
+          const tab = parseTabParam(data.tab || null);
+          if (tab) {
+            navigateToTarget(tab, data.section || null);
+          }
+        }
+      } catch {
+        // ignore cache error
+      }
+    };
+
     applyTabFromUrl();
+    void consumePendingNavFromCache();
 
     // 백그라운드에 열려 있던 앱이 알림 클릭(postMessage)으로 돌아올 때 즉시 탭 전환
     const handleSwMessage = (event: MessageEvent) => {
       if (event.data?.type === "NAVIGATE_TAB") {
         const tab = parseTabParam(event.data.tab);
         if (tab) {
-          setActiveTab(tab);
-          setProfileEditOpen(false);
-          setSettingsOpen(false);
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          void refreshData();
+          // Cache에 남아있을 중복 항목도 정리
+          if ("caches" in window) {
+            caches
+              .open("happy-home-nav-v1")
+              .then((c) => c.delete("/__pending_nav__"))
+              .catch(() => {});
+          }
+          navigateToTarget(tab, event.data.section || null);
         }
+      }
+    };
+
+    const handleVisibleCheckNav = () => {
+      if (document.visibilityState === "visible") {
+        void consumePendingNavFromCache();
       }
     };
 
@@ -166,14 +215,18 @@ export function AppShell() {
       navigator.serviceWorker.addEventListener("message", handleSwMessage);
     }
     window.addEventListener("popstate", applyTabFromUrl);
+    document.addEventListener("visibilitychange", handleVisibleCheckNav);
+    window.addEventListener("focus", handleVisibleCheckNav);
 
     return () => {
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
       window.removeEventListener("popstate", applyTabFromUrl);
+      document.removeEventListener("visibilitychange", handleVisibleCheckNav);
+      window.removeEventListener("focus", handleVisibleCheckNav);
     };
-  }, [refreshData]);
+  }, [navigateToTarget]);
 
   if (!ready) {
     return (

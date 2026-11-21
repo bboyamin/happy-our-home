@@ -1,4 +1,5 @@
-const CACHE_NAME = "happy-our-home-v4";
+const CACHE_NAME = "happy-our-home-v5";
+const NAV_CACHE_NAME = "happy-home-nav-v1";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -11,7 +12,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== NAV_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
@@ -68,23 +73,50 @@ self.addEventListener("notificationclick", (event) => {
   const targetUrl = (event.notification.data && event.notification.data.url) || "/";
   const parsedUrl = new URL(targetUrl, self.location.origin);
   const targetTab = parsedUrl.searchParams.get("tab") || "home";
+  const targetSection = parsedUrl.searchParams.get("section") || "";
+
+  const navPayload = {
+    tab: targetTab,
+    section: targetSection,
+    ts: Date.now(),
+  };
 
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    (async () => {
+      // iOS PWA 백그라운드 복귀 시 postMessage/navigate 유실 대비: Cache에 목적지 임시 저장
+      try {
+        const navCache = await caches.open(NAV_CACHE_NAME);
+        await navCache.put(
+          "/__pending_nav__",
+          new Response(JSON.stringify(navPayload), {
+            headers: { "Content-Type": "application/json" },
+          })
+        );
+      } catch {}
+
+      const clients = await self.clients.matchAll({
+        type: "window",
+        includeUncontrolled: true,
+      });
+
       for (const client of clients) {
         if ("focus" in client) {
+          await client.focus();
           try {
-            client.postMessage({ type: "NAVIGATE_TAB", tab: targetTab, url: parsedUrl.href });
+            client.postMessage({
+              type: "NAVIGATE_TAB",
+              tab: targetTab,
+              section: targetSection,
+              url: parsedUrl.href,
+            });
           } catch {}
-          if ("navigate" in client) {
-            client.navigate(parsedUrl.href).catch(() => {});
-          }
-          return client.focus();
+          return;
         }
       }
+
       if (self.clients.openWindow) {
-        return self.clients.openWindow(parsedUrl.href);
+        await self.clients.openWindow(parsedUrl.href);
       }
-    })
+    })()
   );
 });

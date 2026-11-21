@@ -754,7 +754,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           : `${sender.name}님이 따뜻한 엽서를 보냈어요.`,
         targetMemberId: data.toId,
         excludeMemberId: currentMemberId,
-        url: "/?tab=mailbox",
+        url: "/?tab=mailbox&section=postcards",
       });
     },
     [currentMemberId, getMember, showToast]
@@ -1045,7 +1045,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         title: `가족 쿠폰 도착 ${cp.emoji}`,
         message: `${sender.name}님이 '${cp.title}' 쿠폰을 선물했어요!`,
         targetMemberId: toId,
-        url: "/?tab=weekend",
+        url: "/?tab=weekend&section=coupons",
       });
     },
     [currentMemberId, getMember, showToast]
