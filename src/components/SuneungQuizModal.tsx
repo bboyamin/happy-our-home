@@ -24,7 +24,7 @@ interface SuneungQuizModalProps {
   onClose: () => void;
 }
 
-type SuneungSubject = "전 과목 종합" | "국어" | "영어" | "한국사" | "탐구·상식";
+type SuneungSubject = "전 과목 종합" | "국어" | "영어" | "수학" | "한국사" | "탐구·상식";
 type GradeLevel = "고3" | "고1";
 
 interface QuizItem {
@@ -37,9 +37,10 @@ interface QuizItem {
 }
 
 const SUBJECTS: { id: SuneungSubject; label: string; emoji: string; desc: string }[] = [
-  { id: "전 과목 종합", label: "전 과목 종합", emoji: "✨", desc: "국·영·한·탐구 5문제 믹스" },
+  { id: "전 과목 종합", label: "전 과목 종합", emoji: "✨", desc: "국·영·수·한·탐구 5문제 믹스" },
   { id: "국어", label: "국어", emoji: "📖", desc: "문법 · 문학 · 어휘 · 추론" },
   { id: "영어", label: "영어", emoji: "🔤", desc: "수능 빈출 어휘 · 어법 · 빈칸" },
+  { id: "수학", label: "수학", emoji: "📐", desc: "핵심 개념 · 공식 · 간단한 계산" },
   { id: "한국사", label: "한국사", emoji: "🏛️", desc: "핵심 제도 · 연표 · 근현대사" },
   { id: "탐구·상식", label: "탐구·상식", emoji: "🔬", desc: "사탐 · 과탐 · 시사 핵심 원리" },
 ];
@@ -535,9 +536,9 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
                 </div>
               </div>
 
-              {/* 학년 난이도 선택 */}
+              {/* 학년 선택 */}
               <div className="space-y-1.5">
-                <p className="text-xs font-bold text-[#7C6A58] px-1">난이도 선택</p>
+                <p className="text-xs font-bold text-[#7C6A58] px-1">학년 선택</p>
                 <div className="grid grid-cols-2 gap-2">
                   {(["고3", "고1"] as GradeLevel[]).map((g) => (
                     <button
@@ -551,10 +552,10 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
                       }`}
                     >
                       <p className="font-bold text-sm text-[#4A3B2C]">
-                        {g === "고3" ? "🔥 고3 수능 실전" : "🌱 고1 모의고사 심화"}
+                        {g === "고3" ? "🔥 고3 수능 대비" : "🌱 고1 모의고사"}
                       </p>
                       <p className="text-[11px] text-[#8F7C68] mt-0.5">
-                        {g === "고3" ? "수능 1~2등급 목표" : "학평 · 내신 필수 심화"}
+                        {g === "고3" ? "표준 + 실전 혼합 출제" : "교과 표준 + 심화 혼합"}
                       </p>
                     </button>
                   ))}
