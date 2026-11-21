@@ -26,6 +26,8 @@ export interface FamilyMember {
 export interface FamilyVerse {
   ref: string;
   text: string;
+  refEn?: string;
+  textEn?: string;
   theme: "love" | "parent" | "child" | "protection" | "harmony";
   themeLabel: string;
   meditation: string;
