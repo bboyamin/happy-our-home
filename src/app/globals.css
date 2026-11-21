@@ -176,6 +176,27 @@ input[type="time"] {
   animation: floatBubble 3.2s ease-in-out infinite;
 }
 
+@keyframes blockBlastPop {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.22); opacity: 0.95; filter: brightness(1.35); }
+  100% { transform: scale(0.2); opacity: 0; }
+}
+
+.animate-block-clear {
+  animation: blockBlastPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes comboRise {
+  0% { transform: translate(-50%, 8px) scale(0.75); opacity: 0; }
+  25% { transform: translate(-50%, -6px) scale(1.1); opacity: 1; }
+  80% { transform: translate(-50%, -22px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -36px) scale(0.95); opacity: 0; }
+}
+
+.animate-combo-rise {
+  animation: comboRise 0.95s ease-out forwards;
+}
+
 @keyframes popIn {
   0% { transform: scale(0.92); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }

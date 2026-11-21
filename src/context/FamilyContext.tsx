@@ -212,6 +212,7 @@ interface FamilyContextValue {
     patch: Partial<Pick<FamilyMember, "name" | "animalType" | "avatarUrl" | "statusEmoji" | "statusText" | "returnDate">>
   ) => Promise<void>;
   updateMemberPin: (id: MemberId, pinCode: string | null) => Promise<boolean>;
+  updateBlockBlastBest: (score: number) => Promise<void>;
 
   pokes: PokeItem[];
   sendPoke: (toId: MemberId, emoji: string, label: string) => Promise<void>;
@@ -344,6 +345,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         statusText: m.status_text || "",
         returnDate: m.return_date,
         pinCode: m.pin_code || null,
+        blockBlastBest:
+          typeof m.custom_dday_label === "string" && m.custom_dday_label.startsWith("bb:")
+            ? Number(m.custom_dday_label.slice(3)) || 0
+            : 0,
         updatedAt: m.updated_at,
       }));
       mapped.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -690,6 +695,31 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       return true;
     },
     [showToast]
+  );
+
+  const updateBlockBlastBest = useCallback(
+    async (score: number) => {
+      if (!currentMemberId || score <= 0) return;
+      const cur = members.find((m) => m.id === currentMemberId);
+      if (cur && (cur.blockBlastBest || 0) >= score) return;
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === currentMemberId
+            ? { ...m, blockBlastBest: Math.max(m.blockBlastBest || 0, score) }
+            : m
+        )
+      );
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb
+          .from("family_members")
+          .update({ custom_dday_label: `bb:${score}` })
+          .eq("id", currentMemberId);
+      }
+    },
+    [currentMemberId, members]
   );
 
   const sendPoke = useCallback(
@@ -1335,6 +1365,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         getMember,
         updateMemberProfile,
         updateMemberPin,
+        updateBlockBlastBest,
         pokes,
         sendPoke,
         postcards,

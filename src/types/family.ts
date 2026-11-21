@@ -20,6 +20,7 @@ export interface FamilyMember {
   statusText: string;
   returnDate?: string | null; // YYYY-MM-DD (for son / daughter)
   pinCode?: string | null; // 4-digit PIN for profile protection
+  blockBlastBest?: number; // 8x8 블록블라스트 최고 점수
   updatedAt: string;
 }
 
