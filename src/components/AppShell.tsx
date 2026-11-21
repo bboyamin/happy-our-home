@@ -40,6 +40,7 @@ function parseTabParam(raw: string | null): AppTab | null {
 export function AppShell() {
   const { ready, currentMember, toastMessage, refreshData } = useFamily();
   const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [pendingSection, setPendingSection] = useState<string | null>(null);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -131,25 +132,29 @@ export function AppShell() {
   const navigateToTarget = useCallback(
     (tab: AppTab, section?: string | null) => {
       setActiveTab(tab);
+      setPendingSection(section || null);
       setProfileEditOpen(false);
       setSettingsOpen(false);
       void refreshData();
-
-      if (section) {
-        window.setTimeout(() => {
-          const el = document.getElementById(`section-${section}`);
-          if (el) {
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
-          } else {
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }
-        }, 180);
-      } else {
+      if (!section) {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     },
     [refreshData]
   );
+
+  // 앱이 준비되고 해당 탭이 실제로 렌더링된 뒤 목표 섹션(받은 엽서 / 쿠폰북 등)으로 정확히 스크롤
+  useEffect(() => {
+    if (!ready || !currentMember || !pendingSection) return;
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`section-${pendingSection}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      setPendingSection(null);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [ready, currentMember, activeTab, pendingSection]);
 
   // 알림 클릭으로 앱을 열었을 때 (URL 쿼리 + SW postMessage + Cache pending-nav 3중 보장)
   useEffect(() => {
@@ -173,8 +178,8 @@ export function AppShell() {
         if (!res) return;
         await navCache.delete("/__pending_nav__");
         const data = (await res.json()) as { tab?: string; section?: string; ts?: number };
-        // 최근 30초 이내에 클릭한 알림만 반영
-        if (data.ts && Date.now() - data.ts < 30000) {
+        // 최근 60초 이내에 클릭한 알림만 반영
+        if (data.ts && Date.now() - data.ts < 60000) {
           const tab = parseTabParam(data.tab || null);
           if (tab) {
             navigateToTarget(tab, data.section || null);
@@ -185,15 +190,21 @@ export function AppShell() {
       }
     };
 
+    // iOS에서 SW 기록과 포그라운드 복귀 타이밍 경쟁 방지를 위해 3회 체크
+    const scheduleCacheChecks = () => {
+      void consumePendingNavFromCache();
+      window.setTimeout(() => void consumePendingNavFromCache(), 350);
+      window.setTimeout(() => void consumePendingNavFromCache(), 850);
+    };
+
     applyTabFromUrl();
-    void consumePendingNavFromCache();
+    scheduleCacheChecks();
 
     // 백그라운드에 열려 있던 앱이 알림 클릭(postMessage)으로 돌아올 때 즉시 탭 전환
     const handleSwMessage = (event: MessageEvent) => {
       if (event.data?.type === "NAVIGATE_TAB") {
         const tab = parseTabParam(event.data.tab);
         if (tab) {
-          // Cache에 남아있을 중복 항목도 정리
           if ("caches" in window) {
             caches
               .open("happy-home-nav-v1")
@@ -207,7 +218,8 @@ export function AppShell() {
 
     const handleVisibleCheckNav = () => {
       if (document.visibilityState === "visible") {
-        void consumePendingNavFromCache();
+        applyTabFromUrl();
+        scheduleCacheChecks();
       }
     };
 

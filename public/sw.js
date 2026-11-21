@@ -1,4 +1,4 @@
-const CACHE_NAME = "happy-our-home-v5";
+const CACHE_NAME = "happy-our-home-v6";
 const NAV_CACHE_NAME = "happy-home-nav-v1";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
 
@@ -102,13 +102,19 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of clients) {
         if ("focus" in client) {
           await client.focus();
+          const msg = {
+            type: "NAVIGATE_TAB",
+            tab: targetTab,
+            section: targetSection,
+            url: parsedUrl.href,
+          };
           try {
-            client.postMessage({
-              type: "NAVIGATE_TAB",
-              tab: targetTab,
-              section: targetSection,
-              url: parsedUrl.href,
-            });
+            client.postMessage(msg);
+          } catch {}
+          // iOS 백그라운드에서 막 깨어난 직후 메시지 유실 방지용 재전송
+          await new Promise((r) => setTimeout(r, 350));
+          try {
+            client.postMessage(msg);
           } catch {}
           return;
         }
