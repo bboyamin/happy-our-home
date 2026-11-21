@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Camera,
   Home,
   Mail,
+  RefreshCw,
   Settings,
   Sprout,
   UtensilsCrossed,
@@ -41,6 +42,91 @@ export function AppShell() {
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const initialBuildIdRef = useRef<string | null>(null);
+
+  const applyAppUpdate = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => reg?.update())
+        .catch(() => {})
+        .finally(() => {
+          window.location.reload();
+        });
+    } else {
+      window.location.reload();
+    }
+  }, []);
+
+  // 백그라운드에서 돌아올 때 & 주기적으로 새 배포 버전 감지
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const checkVersion = async (autoReloadIfSafe: boolean) => {
+      try {
+        if ("serviceWorker" in navigator) {
+          navigator.serviceWorker
+            .getRegistration()
+            .then((reg) => reg?.update())
+            .catch(() => {});
+        }
+
+        const res = await fetch(`/api/version?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { buildId?: string };
+        const latestBuildId = data.buildId;
+        if (!latestBuildId || latestBuildId === "local") return;
+
+        if (!initialBuildIdRef.current) {
+          initialBuildIdRef.current = latestBuildId;
+          return;
+        }
+
+        if (latestBuildId !== initialBuildIdRef.current) {
+          const reloadedKey = `happy_home_reloaded_${latestBuildId}`;
+          const activeTag = document.activeElement?.tagName;
+          const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA";
+          const isModalOpen = profileEditOpen || settingsOpen;
+
+          if (autoReloadIfSafe && !isTyping && !isModalOpen && !sessionStorage.getItem(reloadedKey)) {
+            sessionStorage.setItem(reloadedKey, "1");
+            window.location.reload();
+          } else {
+            setUpdateAvailable(true);
+          }
+        }
+      } catch {
+        // 오프라인 등 일시적 실패 무시
+      }
+    };
+
+    void checkVersion(false);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void checkVersion(true);
+      }
+    };
+    const onFocus = () => {
+      void checkVersion(true);
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void checkVersion(false);
+      }
+    }, 5 * 60 * 1000);
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [profileEditOpen, settingsOpen]);
 
   // 알림 클릭으로 앱을 열었을 때 (?tab=album 등) 해당 메뉴로 바로 이동
   useEffect(() => {
@@ -147,6 +233,23 @@ export function AppShell() {
             </button>
           </div>
         </header>
+
+        {/* 새 버전 업데이트 안내 배너 (입력 중이거나 모달이 열려 있을 때 안전하게 표시) */}
+        {updateAvailable && (
+          <div className="mx-4 mt-3 px-3.5 py-2.5 rounded-2xl bg-[#FDF1EE] border border-[#F0CFC7] flex items-center justify-between gap-2 shadow-xs animate-pop-in">
+            <span className="text-xs font-bold text-[#7A3F32]">
+              ✨ 새로운 버전이 준비됐어요!
+            </span>
+            <button
+              type="button"
+              onClick={applyAppUpdate}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#D96B59] text-white text-[11px] font-bold shrink-0 active:scale-95"
+            >
+              <RefreshCw className="w-3 h-3" />
+              새 버전 적용하기
+            </button>
+          </div>
+        )}
 
         {/* 메인 콘텐츠 */}
         <main className="flex-1 px-4 pt-4 pb-safe">

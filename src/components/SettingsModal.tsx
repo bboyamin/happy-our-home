@@ -98,11 +98,17 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     webPush: boolean;
     solarModel: string;
   } | null>(null);
+  const [appVersion, setAppVersion] = useState<{ version: string; buildId: string } | null>(null);
 
   useEffect(() => {
     fetch("/api/status")
       .then((r) => r.json())
       .then(setStatus)
+      .catch(() => {});
+
+    fetch("/api/version", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(setAppVersion)
       .catch(() => {});
 
     const detectPushState = async () => {
@@ -527,6 +533,13 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
               ))}
             </div>
           </div>
+        )}
+
+        {/* 앱 버전 정보 */}
+        {appVersion && (
+          <p className="text-center text-[11px] text-[#A69583] pt-1">
+            행복우리집 v{appVersion.version} · 빌드 {appVersion.buildId}
+          </p>
         )}
       </div>
 
