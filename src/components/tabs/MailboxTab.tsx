@@ -50,6 +50,7 @@ export function MailboxTab() {
   const [isTimeCapsule, setIsTimeCapsule] = useState(false);
   const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
+  const [visiblePostcardCount, setVisiblePostcardCount] = useState(5);
 
   // 나에게 온 엽서, 내가 보낸 엽서, 가족 모두에게 보낸 엽서만 표시
   const visiblePostcards = postcards.filter(
@@ -58,6 +59,8 @@ export function MailboxTab() {
       card.toId === currentMemberId ||
       card.fromId === currentMemberId
   );
+  const shownPostcards = visiblePostcards.slice(0, visiblePostcardCount);
+  const remainingPostcards = Math.max(0, visiblePostcards.length - shownPostcards.length);
 
   const handleAnswerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,7 +272,8 @@ export function MailboxTab() {
               </p>
             </div>
           ) : (
-            visiblePostcards.map((card) => {
+            <>
+              {shownPostcards.map((card) => {
               const sender = getMember(card.fromId);
               const isPrivate = card.toId !== "all";
               const receiverName =
@@ -361,7 +365,17 @@ export function MailboxTab() {
                   </div>
                 </article>
               );
-            })
+            })}
+              {remainingPostcards > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setVisiblePostcardCount((c) => c + 5)}
+                  className="w-full py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] active:scale-[0.99]"
+                >
+                  이전 엽서 더 보기 ({remainingPostcards}개 남음) 💌
+                </button>
+              )}
+            </>
           )}
         </div>
       </section>

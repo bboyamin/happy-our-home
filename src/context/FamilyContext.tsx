@@ -17,7 +17,7 @@ import {
 } from "@/types/family";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { DEFAULT_LOUNGE_ITEMS } from "@/data/defaultLoungeIssues";
-import { getNextFridayYmd } from "@/lib/dateUtils";
+import { getNextFridayYmd, getStartOfCurrentWeekKstIso } from "@/lib/dateUtils";
 
 const STORAGE_KEY = "happy_our_home_local_v1";
 const PROFILE_KEY = "happy_our_home_current_member";
@@ -393,18 +393,34 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (wishRes.data) {
-      setWishes(
-        wishRes.data.map((w) => ({
-          id: w.id,
-          memberId: w.member_id,
-          foodName: w.food_name,
-          category: w.category,
-          note: w.note || "",
-          accepted: Boolean(w.accepted),
-          acceptedBy: w.accepted_by,
-          createdAt: w.created_at,
-        }))
-      );
+      const startOfWeekIso = getStartOfCurrentWeekKstIso();
+      const startOfWeekMs = new Date(startOfWeekIso).getTime();
+      const expiredIds: string[] = [];
+      const currentWeekWishes: WeekendWish[] = [];
+
+      for (const w of wishRes.data) {
+        if (new Date(w.created_at).getTime() < startOfWeekMs) {
+          expiredIds.push(w.id);
+        } else {
+          currentWeekWishes.push({
+            id: w.id,
+            memberId: w.member_id,
+            foodName: w.food_name,
+            category: w.category,
+            note: w.note || "",
+            accepted: Boolean(w.accepted),
+            acceptedBy: w.accepted_by,
+            createdAt: w.created_at,
+          });
+        }
+      }
+
+      setWishes(currentWeekWishes);
+
+      // 지난주(월요일 00:00 이전) 메뉴는 주말이 지나면 DB에서 자동 초기화
+      if (expiredIds.length > 0) {
+        void sb.from("weekend_wishes").delete().in("id", expiredIds);
+      }
     }
 
     if (packRes.data) {

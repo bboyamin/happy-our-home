@@ -52,6 +52,10 @@ export function WeekendTab() {
   const [cpTitle, setCpTitle] = useState("");
   const [cpEmoji, setCpEmoji] = useState("🎟️");
   const [cpDesc, setCpDesc] = useState("");
+  const [visibleCouponCount, setVisibleCouponCount] = useState(6);
+
+  const shownCoupons = coupons.slice(0, visibleCouponCount);
+  const remainingCoupons = Math.max(0, coupons.length - shownCoupons.length);
 
   const handleAddWish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +90,7 @@ export function WeekendTab() {
             <UtensilsCrossed className="w-4 h-4 text-[#D97B66]" />
             <h2 className="font-bold text-sm text-[#4A3B2C]">이번 주말 먹고 싶은 것</h2>
           </div>
-          <span className="font-hand text-sm text-[#8F7C68]">주중에 미리 찜해두기!</span>
+          <span className="font-hand text-xs text-[#8F7C68]">매주 월요일 자동 초기화 ✨</span>
         </div>
 
         <form onSubmit={handleAddWish} className="space-y-2 bg-[#FAF6F0] p-3 rounded-2xl border border-[#EAE0D0]">
@@ -282,7 +286,7 @@ export function WeekendTab() {
         </div>
 
         <div className="space-y-2.5">
-          {coupons.map((cp) => {
+          {shownCoupons.map((cp) => {
             const from = getMember(cp.fromId);
             const to = getMember(cp.toId);
             return (
@@ -326,6 +330,15 @@ export function WeekendTab() {
               </div>
             );
           })}
+          {remainingCoupons > 0 && (
+            <button
+              type="button"
+              onClick={() => setVisibleCouponCount((c) => c + 6)}
+              className="w-full py-2.5 rounded-2xl bg-[#FAF6F0] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] active:scale-[0.99]"
+            >
+              이전 쿠폰 더 보기 ({remainingCoupons}개 남음) 🎟️
+            </button>
+          )}
         </div>
       </section>
 

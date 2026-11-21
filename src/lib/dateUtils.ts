@@ -71,6 +71,21 @@ export function getNextFridayNightIso(): string {
   return `${ymd}T20:00:00+09:00`;
 }
 
+/**
+ * 이번 주 시작 시각 (매주 월요일 00:00:00 KST)을 UTC ISO 문자열로 반환
+ * - 월~일요일이 한 주이며, 주말이 지나 월요일이 되면 주말 위시리스트가 자동 초기화됩니다.
+ */
+export function getStartOfCurrentWeekKstIso(): string {
+  const kst = getKstNow();
+  const dayOfWeek = kst.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+  const daysSinceMonday = (dayOfWeek + 6) % 7;
+  const mondayKst = new Date(
+    Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() - daysSinceMonday)
+  );
+  // mondayKst의 00:00:00 KST = UTC 기준 -9시간
+  return new Date(mondayKst.getTime() - 9 * 60 * 60 * 1000).toISOString();
+}
+
 export function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const diffMin = Math.floor(diffMs / 60000);

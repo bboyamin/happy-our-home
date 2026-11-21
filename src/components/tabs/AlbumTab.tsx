@@ -32,7 +32,12 @@ export function AlbumTab() {
 
   const [detailItem, setDetailItem] = useState<AlbumItem | null>(null);
   const [commentInput, setCommentInput] = useState("");
+  const [visibleAlbumCount, setVisibleAlbumCount] = useState(6);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const shownAlbums = albums.slice(0, visibleAlbumCount);
+  const remainingLocalAlbums = Math.max(0, albums.length - shownAlbums.length);
+  const canShowMoreAlbums = remainingLocalAlbums > 0 || hasMoreAlbums;
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -166,7 +171,7 @@ export function AlbumTab() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5">
-          {albums.map((item, idx) => {
+          {shownAlbums.map((item, idx) => {
             const uploader = getMember(item.uploadedBy);
             const isImg = item.mimeType.startsWith("image/");
             const liked = currentMemberId ? item.likes.includes(currentMemberId) : false;
@@ -263,11 +268,18 @@ export function AlbumTab() {
             );
           })}
 
-          {hasMoreAlbums && (
+          {canShowMoreAlbums && (
             <button
               type="button"
               disabled={loadingMoreAlbums}
-              onClick={() => loadMoreAlbums()}
+              onClick={async () => {
+                if (remainingLocalAlbums > 0) {
+                  setVisibleAlbumCount((c) => c + 6);
+                } else if (hasMoreAlbums) {
+                  await loadMoreAlbums();
+                  setVisibleAlbumCount((c) => c + 6);
+                }
+              }}
               className="w-full py-3 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] inline-flex items-center justify-center gap-2 active:scale-[0.99] disabled:opacity-60"
             >
               {loadingMoreAlbums ? (
@@ -275,6 +287,8 @@ export function AlbumTab() {
                   <Loader2 className="w-4 h-4 animate-spin" />
                   이전 추억 불러오는 중...
                 </>
+              ) : remainingLocalAlbums > 0 ? (
+                `이전 추억 더 보기 (${remainingLocalAlbums}${hasMoreAlbums ? "+" : ""}개 남음) 📸`
               ) : (
                 "이전 추억 더 보기 📸"
               )}

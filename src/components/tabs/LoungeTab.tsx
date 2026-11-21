@@ -37,6 +37,9 @@ export function LoungeTab() {
     useFamily();
 
   const [subMode, setSubMode] = useState<SubMode>("common");
+  const [commonLimit, setCommonLimit] = useState(5);
+  const [customLimit, setCustomLimit] = useState(5);
+  const [scrapLimit, setScrapLimit] = useState(5);
   const [selectedCat, setSelectedCat] = useState("공통 시사");
   const [loadingIssue, setLoadingIssue] = useState(false);
 
@@ -386,7 +389,18 @@ export function LoungeTab() {
             )}
           </button>
 
-          <div className="space-y-3.5">{commonItems.map(renderLoungeCard)}</div>
+          <div className="space-y-3.5">
+            {commonItems.slice(0, commonLimit).map(renderLoungeCard)}
+            {commonItems.length > commonLimit && (
+              <button
+                type="button"
+                onClick={() => setCommonLimit((c) => c + 5)}
+                className="w-full py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] active:scale-[0.99]"
+              >
+                이전 시사 글 더 보기 ({commonItems.length - commonLimit}개 남음)
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -425,7 +439,18 @@ export function LoungeTab() {
               입학사정관 시선의 시사 브리핑과 예상 면접 질문이 여기에 차곡차곡 쌓여요!
             </div>
           ) : (
-            <div className="space-y-3.5">{customItems.map(renderLoungeCard)}</div>
+            <div className="space-y-3.5">
+              {customItems.slice(0, customLimit).map(renderLoungeCard)}
+              {customItems.length > customLimit && (
+                <button
+                  type="button"
+                  onClick={() => setCustomLimit((c) => c + 5)}
+                  className="w-full py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] active:scale-[0.99]"
+                >
+                  이전 맞춤 주제 더 보기 ({customItems.length - customLimit}개 남음)
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -482,7 +507,18 @@ export function LoungeTab() {
               아직 공유된 스크랩이 없어요. 좋은 기사를 발견하면 여기에 올려주세요!
             </div>
           ) : (
-            <div className="space-y-3.5">{scrapItems.map(renderLoungeCard)}</div>
+            <div className="space-y-3.5">
+              {scrapItems.slice(0, scrapLimit).map(renderLoungeCard)}
+              {scrapItems.length > scrapLimit && (
+                <button
+                  type="button"
+                  onClick={() => setScrapLimit((c) => c + 5)}
+                  className="w-full py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] active:scale-[0.99]"
+                >
+                  이전 스크랩 더 보기 ({scrapItems.length - scrapLimit}개 남음)
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
