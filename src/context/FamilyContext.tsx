@@ -257,6 +257,7 @@ interface FamilyContextValue {
 
   toastMessage: string | null;
   showToast: (msg: string) => void;
+  refreshData: () => Promise<void>;
 }
 
 const FamilyContext = createContext<FamilyContextValue | null>(null);
@@ -501,17 +502,42 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     if (isSupabaseConfigured) {
       loadFromSupabase().finally(() => setReady(true));
       const sb = getSupabaseClient();
-      if (sb) {
-        const channel = sb
-          .channel("happy-home-realtime")
-          .on("postgres_changes", { event: "*", schema: "public" }, () => {
-            loadFromSupabase();
-          })
-          .subscribe();
-        return () => {
+      const channel = sb
+        ? sb
+            .channel("happy-home-realtime")
+            .on("postgres_changes", { event: "*", schema: "public" }, () => {
+              void loadFromSupabase();
+            })
+            .subscribe()
+        : null;
+
+      // 앱을 백그라운드에서 다시 열거나 포커스할 때 즉시 최신 데이터 동기화
+      const handleVisibility = () => {
+        if (document.visibilityState === "visible") {
+          void loadFromSupabase();
+        }
+      };
+      const handleFocus = () => {
+        void loadFromSupabase();
+      };
+      document.addEventListener("visibilitychange", handleVisibility);
+      window.addEventListener("focus", handleFocus);
+
+      // 앱 사용 중에도 15초마다 자동 동기화 (Realtime 미활성 테이블 보완)
+      const pollTimer = window.setInterval(() => {
+        if (document.visibilityState === "visible") {
+          void loadFromSupabase();
+        }
+      }, 15000);
+
+      return () => {
+        document.removeEventListener("visibilitychange", handleVisibility);
+        window.removeEventListener("focus", handleFocus);
+        window.clearInterval(pollTimer);
+        if (sb && channel) {
           sb.removeChannel(channel);
-        };
-      }
+        }
+      };
     } else {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -676,6 +702,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         title: `행복우리집 ${emoji}`,
         message: `${sender.name}님이 '${label}' 마음을 보냈어요!`,
         targetMemberId: toId,
+        url: "/?tab=home",
       });
     },
     [currentMemberId, getMember, showToast]
@@ -721,6 +748,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           : `${sender.name}님이 따뜻한 엽서를 보냈어요.`,
         targetMemberId: data.toId,
         excludeMemberId: currentMemberId,
+        url: "/?tab=mailbox",
       });
     },
     [currentMemberId, getMember, showToast]
@@ -847,6 +875,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         title: "이번 주말 먹고 싶은 것 🍱",
         message: `${sender.name}님이 '${item.foodName}'을(를) 찜했어요!`,
         excludeMemberId: currentMemberId,
+        url: "/?tab=weekend",
       });
     },
     [currentMemberId, getMember, showToast]
@@ -998,6 +1027,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         title: "행복우리집 추억 앨범 📸",
         message: `${uploader.name}님이 새 사진/자료를 올렸어요!`,
         excludeMemberId: item.uploadedBy,
+        url: "/?tab=album",
       });
     },
     [getMember, showToast]
@@ -1235,6 +1265,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         deleteSpecialDday,
         toastMessage,
         showToast,
+        refreshData: loadFromSupabase,
       }}
     >
       {children}

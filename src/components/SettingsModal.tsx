@@ -291,6 +291,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           title: "행복우리집 테스트 알림 🔔",
           message: "알림이 정상적으로 잘 도착했어요! 이제 가족 소식을 바로 받아볼 수 있어요.",
           targetMemberId: currentMemberId,
+          url: "/?tab=home",
         }),
       });
       const data = await res.json().catch(() => ({}));

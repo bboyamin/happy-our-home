@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Camera,
   Home,
@@ -29,11 +29,65 @@ const NAV_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ classN
   { id: "lounge", label: "라운지", icon: Sprout },
 ];
 
+const VALID_TABS: AppTab[] = ["home", "mailbox", "weekend", "album", "lounge"];
+
+function parseTabParam(raw: string | null): AppTab | null {
+  if (!raw) return null;
+  return VALID_TABS.includes(raw as AppTab) ? (raw as AppTab) : null;
+}
+
 export function AppShell() {
-  const { ready, currentMember, toastMessage } = useFamily();
+  const { ready, currentMember, toastMessage, refreshData } = useFamily();
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // 알림 클릭으로 앱을 열었을 때 (?tab=album 등) 해당 메뉴로 바로 이동
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const applyTabFromUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const tab = parseTabParam(params.get("tab"));
+      if (tab) {
+        setActiveTab(tab);
+        setProfileEditOpen(false);
+        setSettingsOpen(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        void refreshData();
+        // 주소창 깔끔하게 정리
+        window.history.replaceState({}, "", "/");
+      }
+    };
+
+    applyTabFromUrl();
+
+    // 백그라운드에 열려 있던 앱이 알림 클릭(postMessage)으로 돌아올 때 즉시 탭 전환
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "NAVIGATE_TAB") {
+        const tab = parseTabParam(event.data.tab);
+        if (tab) {
+          setActiveTab(tab);
+          setProfileEditOpen(false);
+          setSettingsOpen(false);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          void refreshData();
+        }
+      }
+    };
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", handleSwMessage);
+    }
+    window.addEventListener("popstate", applyTabFromUrl);
+
+    return () => {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", handleSwMessage);
+      }
+      window.removeEventListener("popstate", applyTabFromUrl);
+    };
+  }, [refreshData]);
 
   if (!ready) {
     return (

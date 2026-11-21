@@ -1,4 +1,4 @@
-const CACHE_NAME = "happy-our-home-v3";
+const CACHE_NAME = "happy-our-home-v4";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -66,16 +66,24 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  const parsedUrl = new URL(targetUrl, self.location.origin);
+  const targetTab = parsedUrl.searchParams.get("tab") || "home";
+
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ("focus" in client) {
-          client.navigate(targetUrl);
+          try {
+            client.postMessage({ type: "NAVIGATE_TAB", tab: targetTab, url: parsedUrl.href });
+          } catch {}
+          if ("navigate" in client) {
+            client.navigate(parsedUrl.href).catch(() => {});
+          }
           return client.focus();
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(parsedUrl.href);
       }
     })
   );
