@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Crown, RotateCcw, Sparkles, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
+import QuizGateModal from "@/components/QuizGateModal";
 
 interface BlockBlastModalProps {
   onClose: () => void;
@@ -403,6 +404,7 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
   const [localBest, setLocalBest] = useState(0);
   const [combo, setCombo] = useState(0);
   const [gameOver, setGameOver] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [clearingKeys, setClearingKeys] = useState<Set<string>>(new Set());
@@ -440,6 +442,7 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
             score?: number;
             best?: number;
             combo?: number;
+            gameOver?: boolean;
             t?: number;
           };
           if (
@@ -453,6 +456,10 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
             setScore(parsed.score || 0);
             setLocalBest(parsed.best || 0);
             setCombo(parsed.combo || 0);
+            const stillPlayable = parsed.tray.some(
+              (p) => p !== null && canPlaceAnywhere(parsed.board!, p.shape)
+            );
+            setGameOver(Boolean(parsed.gameOver) || !stillPlayable);
             elapsedSecRef.current = typeof parsed.t === "number" ? parsed.t : 0;
           }
         }
@@ -493,13 +500,14 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
           score,
           best: bestScore,
           combo,
+          gameOver,
           t: elapsedSecRef.current,
         })
       );
     } catch {
       // ignore
     }
-  }, [board, tray, score, bestScore, combo]);
+  }, [board, tray, score, bestScore, combo, gameOver]);
 
   const handleRestart = useCallback(() => {
     const empty = createEmptyBoard();
@@ -939,12 +947,15 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={handleRestart}
-                  className="mt-2 px-6 py-3 rounded-2xl bg-[#F0645C] text-white font-bold text-sm inline-flex items-center gap-2 shadow-lg active:scale-95"
+                  onClick={() => setQuizOpen(true)}
+                  className="mt-2 px-5 py-3 rounded-2xl bg-[#F0645C] text-white font-bold text-sm inline-flex items-center gap-2 shadow-lg active:scale-95"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  다시 도전하기
+                  퀴즈 3연속 맞추고 다시 도전!
                 </button>
+                <p className="text-[11px] text-[#C7BED4]">
+                  국어 · 영단어 · 한국사 · 상식 3문제 연속 정답 시 재시작
+                </p>
               </div>
             )}
           </div>
@@ -1050,6 +1061,16 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
             )}
           </div>
         </div>
+      )}
+      {/* 3연속 퀴즈 관문 모달 */}
+      {quizOpen && (
+        <QuizGateModal
+          onClose={() => setQuizOpen(false)}
+          onPass={() => {
+            setQuizOpen(false);
+            handleRestart();
+          }}
+        />
       )}
     </div>
   );
