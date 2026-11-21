@@ -12,12 +12,60 @@ import {
   PokeItem,
   PostcardItem,
   QuestionAnswer,
+  QuizHistoryEntry,
+  QuizStats,
   SpecialDday,
   WeekendWish,
 } from "@/types/family";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { DEFAULT_LOUNGE_ITEMS } from "@/data/defaultLoungeIssues";
-import { getNextFridayYmd, getStartOfCurrentWeekKstIso } from "@/lib/dateUtils";
+import { getKstNow, getNextFridayYmd, getStartOfCurrentWeekKstIso, toYmd } from "@/lib/dateUtils";
+
+const DEFAULT_QUIZ_STATS: QuizStats = {
+  points: 0,
+  totalEarned: 0,
+  totalSolved: 0,
+  totalCorrect: 0,
+  perfectRounds: 0,
+  dailyDate: "",
+  dailyEarned: 0,
+  recent: [],
+};
+
+function parseMemberMeta(raw: unknown): { blockBlastBest: number; quizStats: QuizStats } {
+  if (typeof raw !== "string" || !raw.trim()) {
+    return { blockBlastBest: 0, quizStats: { ...DEFAULT_QUIZ_STATS, recent: [] } };
+  }
+  if (raw.startsWith("bb:")) {
+    return {
+      blockBlastBest: Number(raw.slice(3)) || 0,
+      quizStats: { ...DEFAULT_QUIZ_STATS, recent: [] },
+    };
+  }
+  try {
+    const parsed = JSON.parse(raw) as { bb?: number; qs?: Partial<QuizStats> };
+    return {
+      blockBlastBest: Number(parsed.bb) || 0,
+      quizStats: {
+        ...DEFAULT_QUIZ_STATS,
+        ...(parsed.qs || {}),
+        recent: Array.isArray(parsed.qs?.recent) ? parsed.qs!.recent.slice(0, 5) : [],
+      },
+    };
+  } catch {
+    return { blockBlastBest: 0, quizStats: { ...DEFAULT_QUIZ_STATS, recent: [] } };
+  }
+}
+
+function serializeMemberMeta(blockBlastBest: number, quizStats: QuizStats): string {
+  return JSON.stringify({
+    bb: blockBlastBest || 0,
+    qs: {
+      ...quizStats,
+      recent: (quizStats.recent || []).slice(0, 5),
+    },
+  });
+}
 
 const STORAGE_KEY = "happy_our_home_local_v1";
 const PROFILE_KEY = "happy_our_home_current_member";
@@ -213,6 +261,18 @@ interface FamilyContextValue {
   ) => Promise<void>;
   updateMemberPin: (id: MemberId, pinCode: string | null) => Promise<boolean>;
   updateBlockBlastBest: (score: number) => Promise<void>;
+  recordQuizRound: (result: {
+    subject: string;
+    grade: string;
+    correct: number;
+    total: number;
+  }) => Promise<{ earnedPoints: number; dailyLimitReached: boolean }>;
+  redeemQuizReward: (reward: {
+    cost: number;
+    title: string;
+    emoji: string;
+    description: string;
+  }) => Promise<boolean>;
 
   pokes: PokeItem[];
   sendPoke: (toId: MemberId, emoji: string, label: string) => Promise<void>;
@@ -335,22 +395,23 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
     if (memRes.data && memRes.data.length > 0) {
       const order: MemberId[] = ["dad", "mom", "son", "daughter"];
-      const mapped: FamilyMember[] = memRes.data.map((m) => ({
-        id: m.id as MemberId,
-        name: m.name,
-        roleLabel: m.role_label,
-        animalType: (m.animal_type || "bear") as AnimalType,
-        avatarUrl: m.avatar_url,
-        statusEmoji: m.status_emoji || "🍀",
-        statusText: m.status_text || "",
-        returnDate: m.return_date,
-        pinCode: m.pin_code || null,
-        blockBlastBest:
-          typeof m.custom_dday_label === "string" && m.custom_dday_label.startsWith("bb:")
-            ? Number(m.custom_dday_label.slice(3)) || 0
-            : 0,
-        updatedAt: m.updated_at,
-      }));
+      const mapped: FamilyMember[] = memRes.data.map((m) => {
+        const meta = parseMemberMeta(m.custom_dday_label);
+        return {
+          id: m.id as MemberId,
+          name: m.name,
+          roleLabel: m.role_label,
+          animalType: (m.animal_type || "bear") as AnimalType,
+          avatarUrl: m.avatar_url,
+          statusEmoji: m.status_emoji || "🍀",
+          statusText: m.status_text || "",
+          returnDate: m.return_date,
+          pinCode: m.pin_code || null,
+          blockBlastBest: meta.blockBlastBest,
+          quizStats: meta.quizStats,
+          updatedAt: m.updated_at,
+        };
+      });
       mapped.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       setMembers(mapped);
     }
@@ -702,6 +763,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (!currentMemberId || score <= 0) return;
       const cur = members.find((m) => m.id === currentMemberId);
       if (cur && (cur.blockBlastBest || 0) >= score) return;
+      const nextStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
 
       setMembers((prev) =>
         prev.map((m) =>
@@ -715,11 +777,162 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (sb) {
         await sb
           .from("family_members")
-          .update({ custom_dday_label: `bb:${score}` })
+          .update({ custom_dday_label: serializeMemberMeta(score, nextStats) })
           .eq("id", currentMemberId);
       }
     },
     [currentMemberId, members]
+  );
+
+  const recordQuizRound = useCallback(
+    async (result: {
+      subject: string;
+      grade: string;
+      correct: number;
+      total: number;
+    }): Promise<{ earnedPoints: number; dailyLimitReached: boolean }> => {
+      if (!currentMemberId || (currentMemberId !== "son" && currentMemberId !== "daughter")) {
+        return { earnedPoints: 0, dailyLimitReached: false };
+      }
+
+      const cur = members.find((m) => m.id === currentMemberId);
+      const prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      const todayYmd = toYmd(getKstNow());
+      const prevDaily = prevStats.dailyDate === todayYmd ? prevStats.dailyEarned : 0;
+
+      const DAILY_CAP = 240;
+      const basePts = result.correct * 15;
+      const bonusPts =
+        result.correct === result.total && result.total >= 5
+          ? 45
+          : result.correct >= 4 && result.total >= 5
+          ? 15
+          : 0;
+      const rawEarned = basePts + bonusPts;
+      const allowedEarned = Math.max(0, Math.min(rawEarned, DAILY_CAP - prevDaily));
+      const dailyLimitReached = prevDaily + allowedEarned >= DAILY_CAP && rawEarned > allowedEarned;
+
+      const entry: QuizHistoryEntry = {
+        subject: result.subject,
+        grade: result.grade,
+        correct: result.correct,
+        total: result.total,
+        earnedPoints: allowedEarned,
+        playedAt: new Date().toISOString(),
+      };
+
+      const nextStats: QuizStats = {
+        points: prevStats.points + allowedEarned,
+        totalEarned: prevStats.totalEarned + allowedEarned,
+        totalSolved: prevStats.totalSolved + result.total,
+        totalCorrect: prevStats.totalCorrect + result.correct,
+        perfectRounds:
+          prevStats.perfectRounds + (result.correct === result.total && result.total >= 5 ? 1 : 0),
+        dailyDate: todayYmd,
+        dailyEarned: prevDaily + allowedEarned,
+        recent: [entry, ...(prevStats.recent || [])].slice(0, 5),
+      };
+
+      setMembers((prev) =>
+        prev.map((m) => (m.id === currentMemberId ? { ...m, quizStats: nextStats } : m))
+      );
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb
+          .from("family_members")
+          .update({
+            custom_dday_label: serializeMemberMeta(cur?.blockBlastBest || 0, nextStats),
+          })
+          .eq("id", currentMemberId);
+      }
+
+      // 5/5 만점 달성 시 부모님에게 축하 알림 발송
+      if (result.correct === result.total && result.total >= 5 && cur) {
+        for (const parentId of ["dad", "mom"] as MemberId[]) {
+          void sendFamilyPush({
+            title: "수능 퀴즈 만점 달성! 🏆",
+            message: `${cur.name}님이 ${result.grade} ${result.subject} 퀴즈에서 ${result.correct}/${result.total} 만점을 받았어요!`,
+            targetMemberId: parentId,
+            url: "/?tab=home",
+          });
+        }
+      }
+
+      return { earnedPoints: allowedEarned, dailyLimitReached };
+    },
+    [currentMemberId, members]
+  );
+
+  const redeemQuizReward = useCallback(
+    async (reward: {
+      cost: number;
+      title: string;
+      emoji: string;
+      description: string;
+    }): Promise<boolean> => {
+      if (!currentMemberId || (currentMemberId !== "son" && currentMemberId !== "daughter")) {
+        return false;
+      }
+      const cur = members.find((m) => m.id === currentMemberId);
+      const prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      if (prevStats.points < reward.cost) {
+        showToast("포인트가 아직 부족해요!");
+        return false;
+      }
+
+      const nextStats: QuizStats = {
+        ...prevStats,
+        points: prevStats.points - reward.cost,
+      };
+
+      setMembers((prev) =>
+        prev.map((m) => (m.id === currentMemberId ? { ...m, quizStats: nextStats } : m))
+      );
+
+      const newCoupon: FamilyCoupon = {
+        id: makeUid(),
+        fromId: "dad",
+        toId: currentMemberId,
+        title: reward.title,
+        emoji: reward.emoji,
+        description: `[퀴즈 보상 ${reward.cost}P] ${reward.description}`,
+        used: false,
+        usedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+      setCoupons((prev) => [newCoupon, ...prev]);
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb
+          .from("family_members")
+          .update({
+            custom_dday_label: serializeMemberMeta(cur?.blockBlastBest || 0, nextStats),
+          })
+          .eq("id", currentMemberId);
+        await sb.from("family_coupons").insert({
+          id: newCoupon.id,
+          from_id: newCoupon.fromId,
+          to_id: newCoupon.toId,
+          title: newCoupon.title,
+          emoji: newCoupon.emoji,
+          description: newCoupon.description,
+        });
+      }
+
+      showToast(`'${reward.title}' 쿠폰이 쿠폰북에 발급됐어요! 🎟️`);
+      for (const parentId of ["dad", "mom"] as MemberId[]) {
+        void sendFamilyPush({
+          title: `퀴즈 보상 쿠폰 발급 ${reward.emoji}`,
+          message: `${cur?.name || "자녀"}님이 퀴즈 ${reward.cost}P로 '${reward.title}' 쿠폰을 획득했어요!`,
+          targetMemberId: parentId,
+          url: "/?tab=weekend&section=coupons",
+        });
+      }
+      return true;
+    },
+    [currentMemberId, members, showToast]
   );
 
   const sendPoke = useCallback(
@@ -1366,6 +1579,8 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         updateMemberProfile,
         updateMemberPin,
         updateBlockBlastBest,
+        recordQuizRound,
+        redeemQuizReward,
         pokes,
         sendPoke,
         postcards,

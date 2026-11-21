@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Camera,
   Gamepad2,
+  GraduationCap,
   Home,
   Mail,
   RefreshCw,
@@ -16,6 +17,7 @@ import { ProfileGate } from "@/components/ProfileGate";
 import { ProfileEditModal } from "@/components/ProfileEditModal";
 import { SettingsModal } from "@/components/SettingsModal";
 import BlockBlastModal from "@/components/BlockBlastModal";
+import SuneungQuizModal from "@/components/SuneungQuizModal";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
 import { HomeTab } from "@/components/tabs/HomeTab";
 import { MailboxTab } from "@/components/tabs/MailboxTab";
@@ -46,6 +48,7 @@ export function AppShell() {
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
+  const [quizOpen, setQuizOpen] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const initialBuildIdRef = useRef<string | null>(null);
 
@@ -92,7 +95,7 @@ export function AppShell() {
           const reloadedKey = `happy_home_reloaded_${latestBuildId}`;
           const activeTag = document.activeElement?.tagName;
           const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA";
-          const isModalOpen = profileEditOpen || settingsOpen || gameOpen;
+          const isModalOpen = profileEditOpen || settingsOpen || gameOpen || quizOpen;
 
           if (autoReloadIfSafe && !isTyping && !isModalOpen && !sessionStorage.getItem(reloadedKey)) {
             sessionStorage.setItem(reloadedKey, "1");
@@ -130,7 +133,7 @@ export function AppShell() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
-  }, [profileEditOpen, settingsOpen, gameOpen]);
+  }, [profileEditOpen, settingsOpen, gameOpen, quizOpen]);
 
   const navigateToTarget = useCallback(
     (tab: AppTab, section?: string | null) => {
@@ -139,6 +142,7 @@ export function AppShell() {
       setProfileEditOpen(false);
       setSettingsOpen(false);
       setGameOpen(false);
+      setQuizOpen(false);
       void refreshData();
       if (!section) {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -264,38 +268,50 @@ export function AppShell() {
     <div className="min-h-dvh diary-paper-bg overflow-x-hidden">
       <div className="w-full max-w-md mx-auto min-h-dvh flex flex-col relative">
         {/* 상단 헤더 */}
-        <header className="sticky top-0 z-30 bg-[#FAF6F0]/92 backdrop-blur-md border-b border-dashed border-[#E4D7C5] px-4 pb-2.5 header-safe flex items-center justify-between gap-2">
+        <header className="sticky top-0 z-30 bg-[#FAF6F0]/92 backdrop-blur-md border-b border-dashed border-[#E4D7C5] px-3.5 sm:px-4 pb-2.5 header-safe flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("home")}
-            className="flex items-center gap-2"
+            className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="행복우리집" className="w-8 h-8 rounded-xl shadow-xs" />
-            <span className="font-hand text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5">
+            <img src="/icon.svg" alt="행복우리집" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-xs shrink-0" />
+            <span className="font-hand text-[21px] sm:text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5 whitespace-nowrap truncate">
               행복우리집
             </span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setProfileEditOpen(true)}
-              className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] shadow-xs active:scale-95"
+              className="flex items-center gap-1 pl-1 pr-2 py-0.5 sm:py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] shadow-xs active:scale-95 shrink-0"
               title="내 프로필 및 상태 수정"
             >
               <AnimalAvatar
                 animalType={currentMember.animalType}
                 avatarUrl={currentMember.avatarUrl}
-                size={26}
+                size={24}
               />
-              <span className="text-xs font-bold text-[#4A3B2C]">{currentMember.name}</span>
+              <span className="text-[11px] sm:text-xs font-bold text-[#4A3B2C] max-w-[44px] truncate">
+                {currentMember.name}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setQuizOpen(true)}
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#5B8C64] active:scale-95 shrink-0"
+              aria-label="수능 퀴즈"
+              title="수능 퀴즈"
+            >
+              <GraduationCap className="w-4 h-4" />
             </button>
 
             <button
               type="button"
               onClick={() => setGameOpen(true)}
-              className="w-9 h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#D97B66] active:scale-95"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#D97B66] active:scale-95 shrink-0"
               aria-label="블록블라스트 게임"
               title="블록블라스트 게임"
             >
@@ -305,7 +321,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="w-9 h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#7C6A58] active:scale-95"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#7C6A58] active:scale-95 shrink-0"
               aria-label="설정"
             >
               <Settings className="w-4 h-4" />
@@ -383,6 +399,7 @@ export function AppShell() {
         )}
         {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
         {gameOpen && <BlockBlastModal onClose={() => setGameOpen(false)} />}
+        {quizOpen && <SuneungQuizModal onClose={() => setQuizOpen(false)} />}
       </div>
     </div>
   );

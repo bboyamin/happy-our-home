@@ -10,6 +10,26 @@ export type AnimalType =
   | "panda"
   | "squirrel";
 
+export interface QuizHistoryEntry {
+  subject: string;
+  grade: string;
+  correct: number;
+  total: number;
+  earnedPoints: number;
+  playedAt: string;
+}
+
+export interface QuizStats {
+  points: number; // 현재 보유 교환 가능 포인트
+  totalEarned: number; // 누적 획득 포인트
+  totalSolved: number; // 누적 푼 문제 수
+  totalCorrect: number; // 누적 정답 수
+  perfectRounds: number; // 5/5 만점 횟수
+  dailyDate: string; // YYYY-MM-DD (KST)
+  dailyEarned: number; // 오늘 획득 포인트
+  recent: QuizHistoryEntry[]; // 최근 5회 기록
+}
+
 export interface FamilyMember {
   id: MemberId;
   name: string;
@@ -21,6 +41,7 @@ export interface FamilyMember {
   returnDate?: string | null; // YYYY-MM-DD (for son / daughter)
   pinCode?: string | null; // 4-digit PIN for profile protection
   blockBlastBest?: number; // 8x8 블록블라스트 최고 점수
+  quizStats?: QuizStats; // 자녀 전용 수능 퀴즈 포인트 & 전적
   updatedAt: string;
 }
 
