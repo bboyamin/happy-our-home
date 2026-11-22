@@ -9,6 +9,7 @@ import {
   Coins,
   Gift,
   GraduationCap,
+  Lightbulb,
   Loader2,
   RotateCcw,
   Sparkles,
@@ -33,7 +34,25 @@ interface QuizItem {
   question: string;
   choices: [string, string, string, string];
   answerIndex: 0 | 1 | 2 | 3;
+  hint?: string;
   explanation: string;
+}
+
+function getThinkingHint(q: QuizItem): string {
+  if (q.hint && q.hint.trim().length > 0) return q.hint.trim();
+  if (q.subject.includes("국어")) {
+    return "핵심 개념어나 한자·어휘의 원래 뜻을 먼저 떠올린 뒤, 문맥상 어색한 보기부터 하나씩 지워보세요.";
+  }
+  if (q.subject.includes("영어")) {
+    return "문장의 긍정·부정 흐름과 단어의 어근·접두사 느낌을 떠올리며 가장 자연스러운 보기를 좁혀보세요.";
+  }
+  if (q.subject.includes("수학")) {
+    return "바로 계산하기보다 문제에 쓰인 핵심 공식이나 정의를 먼저 떠올리고, 조건을 차근차근 대입해 보세요.";
+  }
+  if (q.subject.includes("한국사")) {
+    return "어느 시대·왕·단체의 핵심 키워드인지 먼저 떠올린 뒤, 다른 시대에 해당하는 보기를 제외해 보세요.";
+  }
+  return "교과서 핵심 원리의 원인과 결과를 차분히 연결해 보며 확실히 아닌 보기부터 걸러보세요.";
 }
 
 const SUBJECTS: { id: SuneungSubject; label: string; emoji: string; desc: string }[] = [
@@ -144,6 +163,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
   const [questions, setQuestions] = useState<QuizItem[]>([]);
   const [qIndex, setQIndex] = useState(0);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [hintOpen, setHintOpen] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [roundResult, setRoundResult] = useState<{
     earnedPoints: number;
@@ -177,6 +197,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
     setIsReviewMode(false);
     setPhase("loading");
     setSelectedIdx(null);
+    setHintOpen(false);
     setCorrectCount(0);
     setQIndex(0);
     setRoundResult(null);
@@ -210,6 +231,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
     setQuestions(wrongBank.slice(0, 5));
     setQIndex(0);
     setSelectedIdx(null);
+    setHintOpen(false);
     setCorrectCount(0);
     setRoundResult(null);
     setPhase("playing");
@@ -245,6 +267,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
     if (qIndex + 1 < questions.length) {
       setQIndex((i) => i + 1);
       setSelectedIdx(null);
+      setHintOpen(false);
       return;
     }
 
@@ -694,6 +717,31 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
                     );
                   })}
                 </div>
+
+                {!isAnswered && (
+                  <div className="pt-0.5">
+                    {!hintOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => setHintOpen(true)}
+                        className="w-full py-2.5 px-3 rounded-2xl bg-[#FDF8E4] border border-dashed border-[#E6CE8A] text-[#84621D] text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.99] transition-all"
+                      >
+                        <Lightbulb className="w-3.5 h-3.5 text-[#D89A1E]" />
+                        도저히 모르겠다면? 생각 힌트 보기
+                      </button>
+                    ) : (
+                      <div className="p-3.5 rounded-2xl bg-[#FDF8E4] border border-[#EBD89B] text-[#6E5015] space-y-1 animate-pop-in">
+                        <p className="text-xs font-bold inline-flex items-center gap-1 text-[#8A6416]">
+                          <Lightbulb className="w-3.5 h-3.5 text-[#D89A1E]" />
+                          한 번 더 생각해 보세요!
+                        </p>
+                        <p className="text-xs leading-relaxed">
+                          {getThinkingHint(activeQ)}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {isAnswered && (
                   <div

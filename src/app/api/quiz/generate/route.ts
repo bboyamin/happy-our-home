@@ -9,6 +9,7 @@ interface GeneratedQuestion {
   question: string;
   choices: [string, string, string, string];
   answerIndex: 0 | 1 | 2 | 3;
+  hint?: string;
   explanation: string;
 }
 
@@ -28,6 +29,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "log₂8 + log₂4 의 값은?",
     choices: ["3", "4", "5", "6"],
     answerIndex: 2,
+    hint: "밑이 같은 로그의 덧셈은 진수끼리의 곱셈으로 바꾸거나, 8과 4를 각각 2의 거듭제곱으로 나타내 보세요.",
     explanation: "log₂8 = 3, log₂4 = 2이므로 3 + 2 = 5입니다. (또는 log₂(8×4) = log₂32 = 5)",
   },
   {
@@ -36,6 +38,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "이차방정식 x² - 5x + 6 = 0 의 두 근의 합과 곱의 합은?",
     choices: ["9", "10", "11", "12"],
     answerIndex: 2,
+    hint: "이차방정식 ax² + bx + c = 0 에서 두 근의 합(-b/a)과 두 근의 곱(c/a) 공식을 떠올려 보세요.",
     explanation: "근과 계수의 관계에 의해 두 근의 합은 5, 두 근의 곱은 6이므로 5 + 6 = 11입니다.",
   },
   {
@@ -44,6 +47,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "첫째항이 2이고 공차가 3인 등차수열의 제5항은?",
     choices: ["11", "14", "15", "17"],
     answerIndex: 1,
+    hint: "제5항은 첫째항에서 공차를 몇 번 더한 값일지 생각해 보세요. (aₙ = a₁ + (n-1)d)",
     explanation: "등차수열의 일반항 aₙ = a₁ + (n-1)d 이므로 a₅ = 2 + 4×3 = 14입니다.",
   },
   {
@@ -52,6 +56,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "다항함수 f(x) = x³ - 3x² + 2 에 대하여 f'(2)의 값은?",
     choices: ["-2", "0", "2", "4"],
     answerIndex: 1,
+    hint: "먼저 xⁿ을 미분하면 n·xⁿ⁻¹이 된다는 공식을 써서 f'(x)를 구한 뒤, x = 2를 대입해 보세요.",
     explanation: "도함수 f'(x) = 3x² - 6x 이므로 f'(2) = 3(4) - 6(2) = 12 - 12 = 0입니다.",
   },
   {
@@ -60,6 +65,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "서로 다른 5개의 사탕 중 2개를 선택하는 조합 ₅C₂ 의 값은?",
     choices: ["8", "10", "15", "20"],
     answerIndex: 1,
+    hint: "순서를 생각해서 2개를 뽑은 뒤(5×4), 순서가 중복되는 경우(2×1)로 나누어 보세요.",
     explanation: "₅C₂ = (5 × 4) / (2 × 1) = 10입니다.",
   },
   {
@@ -68,6 +74,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "집합 A = {1, 2, 3, 4}의 부분집합의 개수는?",
     choices: ["8개", "12개", "16개", "24개"],
     answerIndex: 2,
+    hint: "각 원소 1, 2, 3, 4마다 부분집합에 '넣는다 / 안 넣는다' 2가지 선택지가 있다고 생각해 보세요.",
     explanation: "원소가 n개인 집합의 부분집합의 개수는 2ⁿ이므로 2⁴ = 16개입니다.",
   },
   {
@@ -76,6 +83,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "명제 'p → q'가 참일 때, 반드시 참인 명제는?",
     choices: ["q → p (역)", "~p → ~q (이)", "~q → ~p (대우)", "p → ~q"],
     answerIndex: 2,
+    hint: "원래 명제의 가정과 결론을 바꾸고 둘 다 부정했을 때 참·거짓이 항상 일치하는 명제를 떠올려 보세요.",
     explanation: "원래 명제와 그 대우(~q → ~p)는 항상 참·거짓이 일치합니다.",
   },
   {
@@ -84,6 +92,7 @@ const MATH_FALLBACK_QUIZZES: GeneratedQuestion[] = [
     question: "sin 30° + cos 60° 의 값은?",
     choices: ["1/2", "1", "√2", "√3"],
     answerIndex: 1,
+    hint: "30°와 60°는 합이 90°인 여각 관계이므로 sin 30°와 cos 60°의 특수각 값이 같다는 점을 떠올려 보세요.",
     explanation: "sin 30° = 1/2, cos 60° = 1/2 이므로 1/2 + 1/2 = 1입니다.",
   },
 ];
@@ -120,7 +129,7 @@ async function callSolarForQuiz(prompt: string) {
             },
             { role: "user", content: prompt },
           ],
-          max_tokens: 2200,
+          max_tokens: 2600,
           temperature: 0.75,
         }),
         signal: controller.signal,
@@ -175,6 +184,10 @@ function parseQuizArray(raw: string): GeneratedQuestion[] | null {
             item.choices[3].trim(),
           ],
           answerIndex: item.answerIndex as 0 | 1 | 2 | 3,
+          hint:
+            typeof item.hint === "string" && item.hint.trim().length > 0
+              ? item.hint.trim()
+              : undefined,
           explanation: item.explanation.trim(),
         });
       }
@@ -279,8 +292,9 @@ ${excludeTopics.length > 0 ? excludeTopics.join(" / ") : "없음"}
 2. 각 문제는 모바일에서 읽기 편하게 1~3문장 이내로 명확하게 작성하세요.
 3. 수학 문제는 LaTeX(\\, ^, \\frac 등)을 절대 쓰지 말고 x², √2, π, 1/2 같은 일반 유니코드로 적고, 5문제의 단원과 숫자가 겹치지 않게 하며, 반드시 계산을 2번 검산해 정답이 100% 정확해야 합니다.
 4. 정답(answerIndex: 0~3)은 4문제 이상 같은 번호에 몰리지 않게 골고루 분산하세요.
-5. explanation은 정답인 이유를 1~2문장으로 친절하고 명쾌하게 설명하세요.
-6. 아래 JSON 형식으로만 응답하세요.
+5. hint는 정답 번호나 정답 단어를 직접 알려주지 말고, 학생이 스스로 한 번 더 생각해 볼 수 있도록 핵심 개념·공식·접근 방향·연상 단서만 1문장으로 제시하세요.
+6. explanation은 정답인 이유를 1~2문장으로 친절하고 명쾌하게 설명하세요.
+7. 아래 JSON 형식으로만 응답하세요.
 
 {
   "questions": [
@@ -289,6 +303,7 @@ ${excludeTopics.length > 0 ? excludeTopics.join(" / ") : "없음"}
       "question": "문제 지문",
       "choices": ["보기1", "보기2", "보기3", "보기4"],
       "answerIndex": 0,
+      "hint": "정답을 직접 말하지 않고 스스로 추론할 수 있게 돕는 생각 힌트 1문장",
       "explanation": "핵심 해설 1~2문장"
     }
   ]
