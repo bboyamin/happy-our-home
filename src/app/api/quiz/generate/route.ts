@@ -125,7 +125,7 @@ async function callSolarForQuiz(prompt: string) {
             {
               role: "system",
               content:
-                "당신은 대한민국 대입 수능·모의고사 출제위원입니다. 너무 쉬운 중학교 수준 문제는 절대 내지 말고, 고등학생이 실제로 헷갈리기 쉬운 알짜 수능 대비 4지선다 객관식 문제만 출제하세요. 반드시 사실관계와 정답 인덱스가 100% 정확해야 하며, 순수 JSON만 출력하세요.",
+                "당신은 대한민국 대입 수능·모의고사 출제위원입니다. 너무 쉬운 중학교 수준 문제는 절대 내지 말고, 고등학생이 실제로 헷갈리기 쉬운 알짜 수능 대비 4지선다 객관식 문제만 출제하세요. 반드시 사실관계와 계산, 해설(explanation), 정답 문자열(answer)이 100% 일치하고 정확해야 하며, 순수 JSON만 출력하세요.",
             },
             { role: "user", content: prompt },
           ],
@@ -150,6 +150,27 @@ async function callSolarForQuiz(prompt: string) {
   throw new Error(lastErr || "SOLAR_FAILED");
 }
 
+function stripChoicePrefix(text: string): string {
+  let s = text.trim();
+  const prefixRe = /^(?:[①②③④⑤]\s*|(?:\(\s*[1-5]\s*\)|\[\s*[1-5]\s*\]|[1-5]\))\s*|[1-5]\.\s+)/u;
+  while (prefixRe.test(s)) {
+    s = s.replace(prefixRe, "").trim();
+  }
+  return s;
+}
+
+function stripInlineChoicesFromQuestion(question: string): string {
+  const q = question.trim();
+  const i1 = q.indexOf("①");
+  const i2 = i1 !== -1 ? q.indexOf("②", i1 + 1) : -1;
+  const i3 = i2 !== -1 ? q.indexOf("③", i2 + 1) : -1;
+  const i4 = i3 !== -1 ? q.indexOf("④", i3 + 1) : -1;
+  if (i1 >= 5 && i2 > i1 && i3 > i2 && i4 > i3) {
+    return q.slice(0, i1).trim();
+  }
+  return q;
+}
+
 function parseQuizArray(raw: string): GeneratedQuestion[] | null {
   try {
     const cleaned = raw
@@ -164,33 +185,70 @@ function parseQuizArray(raw: string): GeneratedQuestion[] | null {
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
       if (
-        typeof item?.question === "string" &&
-        Array.isArray(item?.choices) &&
-        item.choices.length === 4 &&
-        item.choices.every((c: unknown) => typeof c === "string" && c.trim().length > 0) &&
-        typeof item?.answerIndex === "number" &&
-        item.answerIndex >= 0 &&
-        item.answerIndex <= 3 &&
-        typeof item?.explanation === "string"
+        typeof item?.question !== "string" ||
+        !Array.isArray(item?.choices) ||
+        item.choices.length !== 4 ||
+        !item.choices.every((c: unknown) => typeof c === "string" && c.trim().length > 0) ||
+        typeof item?.explanation !== "string"
       ) {
-        valid.push({
-          id: `sq-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-          subject: typeof item.subject === "string" ? item.subject : "수능",
-          question: item.question.trim(),
-          choices: [
-            item.choices[0].trim(),
-            item.choices[1].trim(),
-            item.choices[2].trim(),
-            item.choices[3].trim(),
-          ],
-          answerIndex: item.answerIndex as 0 | 1 | 2 | 3,
-          hint:
-            typeof item.hint === "string" && item.hint.trim().length > 0
-              ? item.hint.trim()
-              : undefined,
-          explanation: item.explanation.trim(),
-        });
+        continue;
       }
+
+      const cleanQuestion = stripInlineChoicesFromQuestion(item.question);
+      const cleanChoices = item.choices.map((c: string) => stripChoicePrefix(c)) as [
+        string,
+        string,
+        string,
+        string,
+      ];
+      if (!cleanQuestion || cleanChoices.some((c) => !c) || new Set(cleanChoices).size !== 4) {
+        continue;
+      }
+
+      // 정답 문자열(answer)을 기준으로 인덱스를 결정해 0/1-based 혼동 원천 차단
+      let resolvedIndex = -1;
+      if (typeof item?.answer === "string" && item.answer.trim().length > 0) {
+        const cleanAnswer = stripChoicePrefix(item.answer);
+        resolvedIndex = cleanChoices.findIndex((c) => c === cleanAnswer);
+        if (resolvedIndex === -1) {
+          const norm = (v: string) => v.replace(/\s+/g, "").toLowerCase();
+          const target = norm(cleanAnswer);
+          resolvedIndex = cleanChoices.findIndex((c) => norm(c) === target);
+        }
+      } else if (
+        typeof item?.answerIndex === "number" &&
+        Number.isInteger(item.answerIndex) &&
+        item.answerIndex >= 0 &&
+        item.answerIndex <= 3
+      ) {
+        resolvedIndex = item.answerIndex;
+      }
+
+      if (resolvedIndex < 0 || resolvedIndex > 3) {
+        continue;
+      }
+
+      // 보기 순서를 무작위로 섞고 정답 텍스트 기준으로 최종 인덱스 재계산
+      const correctText = cleanChoices[resolvedIndex];
+      const shuffled = [...cleanChoices];
+      for (let j = shuffled.length - 1; j > 0; j--) {
+        const k = Math.floor(Math.random() * (j + 1));
+        [shuffled[j], shuffled[k]] = [shuffled[k], shuffled[j]];
+      }
+      const finalAnswerIndex = shuffled.indexOf(correctText) as 0 | 1 | 2 | 3;
+
+      valid.push({
+        id: `sq-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+        subject: typeof item.subject === "string" ? item.subject : "수능",
+        question: cleanQuestion,
+        choices: [shuffled[0], shuffled[1], shuffled[2], shuffled[3]],
+        answerIndex: finalAnswerIndex,
+        hint:
+          typeof item.hint === "string" && item.hint.trim().length > 0
+            ? item.hint.trim()
+            : undefined,
+        explanation: item.explanation.trim(),
+      });
     }
     return valid.length >= 3 ? valid.slice(0, 5) : null;
   } catch {
@@ -288,23 +346,23 @@ export async function POST(req: NextRequest) {
 ${excludeTopics.length > 0 ? excludeTopics.join(" / ") : "없음"}
 
 [출제 규칙]
-1. 5문제가 모두 어렵지 않도록 반드시 위 난이도 배분(표준 난이도 1~2문제 이상 포함)을 지키고, 1~2번 문제는 비교적 부담 없이 풀 수 있게 배치하세요.
-2. 각 문제는 모바일에서 읽기 편하게 1~3문장 이내로 명확하게 작성하세요.
-3. 수학 문제는 LaTeX(\\, ^, \\frac 등)을 절대 쓰지 말고 x², √2, π, 1/2 같은 일반 유니코드로 적고, 5문제의 단원과 숫자가 겹치지 않게 하며, 반드시 계산을 2번 검산해 정답이 100% 정확해야 합니다.
-4. 정답(answerIndex: 0~3)은 4문제 이상 같은 번호에 몰리지 않게 골고루 분산하세요.
-5. hint는 정답 번호나 정답 단어를 직접 알려주지 말고, 학생이 스스로 한 번 더 생각해 볼 수 있도록 핵심 개념·공식·접근 방향·연상 단서만 1문장으로 제시하세요.
-6. explanation은 정답인 이유를 1~2문장으로 친절하고 명쾌하게 설명하세요.
+1. 5문제가 모두 어렵지 않도록 반드시 위 난이도 배분(표준 난이도 1~2문제 이상 포함)을 지키고, 1~2번 문제는 비교적 부담 없이 풀 수 있게 배치하세요. 단, 2x+5=13 같은 중학교 1차방정식 수준은 절대 내지 마세요.
+2. question에는 문제 지문만 깔끔하게 작성하세요. question 안에 보기 목록(①, ②, ③, ④)을 절대 포함하지 마세요.
+3. choices 배열의 각 항목에는 보기 내용만 적고, 앞에 ①②③④, 1., 1), (1) 같은 번호 기호를 절대 붙이지 마세요. 4개 보기는 서로 달라야 합니다.
+4. 수학 문제는 LaTeX(\\, ^, \\frac 등)을 절대 쓰지 말고 x², √2, π, 1/2 같은 일반 유니코드로 적고, 5문제의 단원과 숫자가 겹치지 않게 하며, 반드시 계산을 2번 검산해 정답이 100% 정확해야 합니다.
+5. explanation에서 먼저 풀이 과정을 검산한 뒤, answer에는 choices 배열 4개 중 정답에 해당하는 항목의 문자열을 토씨 하나 틀리지 않고 그대로 적으세요. (번호가 아니라 보기 텍스트 자체를 적어야 합니다.)
+6. hint는 정답 번호나 정답 단어를 직접 알려주지 말고, 학생이 스스로 한 번 더 생각해 볼 수 있도록 핵심 개념·공식·접근 방향·연상 단서만 1문장으로 제시하세요.
 7. 아래 JSON 형식으로만 응답하세요.
 
 {
   "questions": [
     {
       "subject": "국어 또는 영어 또는 수학 또는 한국사 또는 탐구·상식",
-      "question": "문제 지문",
-      "choices": ["보기1", "보기2", "보기3", "보기4"],
-      "answerIndex": 0,
-      "hint": "정답을 직접 말하지 않고 스스로 추론할 수 있게 돕는 생각 힌트 1문장",
-      "explanation": "핵심 해설 1~2문장"
+      "question": "보기 목록이 포함되지 않은 순수 문제 지문",
+      "choices": ["번호 없는 보기 내용 1", "번호 없는 보기 내용 2", "번호 없는 보기 내용 3", "번호 없는 보기 내용 4"],
+      "explanation": "풀이 과정과 정답인 이유 1~2문장",
+      "answer": "choices 중 정답에 해당하는 문자열 그대로",
+      "hint": "정답을 직접 말하지 않고 스스로 추론할 수 있게 돕는 생각 힌트 1문장"
     }
   ]
 }`;

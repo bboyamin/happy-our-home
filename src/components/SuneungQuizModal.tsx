@@ -38,6 +38,27 @@ interface QuizItem {
   explanation: string;
 }
 
+function cleanChoiceLabel(text: string): string {
+  let s = text.trim();
+  const prefixRe = /^(?:[①②③④⑤]\s*|(?:\(\s*[1-5]\s*\)|\[\s*[1-5]\s*\]|[1-5]\))\s*|[1-5]\.\s+)/u;
+  while (prefixRe.test(s)) {
+    s = s.replace(prefixRe, "").trim();
+  }
+  return s;
+}
+
+function cleanQuestionText(question: string): string {
+  const q = question.trim();
+  const i1 = q.indexOf("①");
+  const i2 = i1 !== -1 ? q.indexOf("②", i1 + 1) : -1;
+  const i3 = i2 !== -1 ? q.indexOf("③", i2 + 1) : -1;
+  const i4 = i3 !== -1 ? q.indexOf("④", i3 + 1) : -1;
+  if (i1 >= 5 && i2 > i1 && i3 > i2 && i4 > i3) {
+    return q.slice(0, i1).trim();
+  }
+  return q;
+}
+
 function getThinkingHint(q: QuizItem): string {
   if (q.hint && q.hint.trim().length > 0) return q.hint.trim();
   if (q.subject.includes("국어")) {
@@ -681,11 +702,12 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
               {/* 문제 카드 */}
               <div className="doodle-card p-4 space-y-3.5">
                 <p className="text-[15px] font-bold text-[#3B2E22] leading-relaxed whitespace-pre-wrap">
-                  Q{qIndex + 1}. {activeQ.question}
+                  Q{qIndex + 1}. {cleanQuestionText(activeQ.question)}
                 </p>
 
                 <div className="space-y-2">
                   {activeQ.choices.map((choice, idx) => {
+                    const cleanedChoice = cleanChoiceLabel(choice);
                     let style =
                       "bg-[#FAF6F0] border-[#E5D9C8] text-[#4A3B2C] hover:border-[#C98A54]";
                     if (isAnswered) {
@@ -706,7 +728,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
                         className={`w-full px-3.5 py-3 rounded-2xl border-2 text-left text-[13.5px] leading-snug flex items-start gap-2.5 transition-all active:scale-[0.99] ${style}`}
                       >
                         <span className="font-bold shrink-0">{choiceLabels[idx]}</span>
-                        <span className="flex-1">{choice}</span>
+                        <span className="flex-1">{cleanedChoice}</span>
                         {isAnswered && idx === activeQ.answerIndex && (
                           <CheckCircle2 className="w-4 h-4 text-[#487A51] shrink-0 mt-0.5" />
                         )}
