@@ -263,7 +263,7 @@ export function MailboxTab() {
           </button>
         </div>
 
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           {visiblePostcards.length === 0 ? (
             <div className="doodle-card-dashed p-6 text-center space-y-1.5">
               <p className="text-sm font-bold text-[#5C4B3B]">아직 도착한 엽서가 없어요 💌</p>
@@ -274,98 +274,120 @@ export function MailboxTab() {
           ) : (
             <>
               {shownPostcards.map((card) => {
-              const sender = getMember(card.fromId);
-              const isPrivate = card.toId !== "all";
-              const receiverName =
-                card.toId === "all" ? "우리 가족 모두" : getMember(card.toId).name;
-              const style = PAPER_STYLES[card.paperColor] || PAPER_STYLES.cream;
-              const isLocked =
-                Boolean(card.unlockAt) &&
-                new Date(card.unlockAt!).getTime() > nowMs &&
-                card.fromId !== currentMemberId;
-              const liked = currentMemberId ? card.likes.includes(currentMemberId) : false;
+                const sender = getMember(card.fromId);
+                const isMine = card.fromId === currentMemberId;
+                const isPrivate = card.toId !== "all";
+                const receiverName =
+                  card.toId === "all" ? "가족 모두" : getMember(card.toId).name;
+                const style = PAPER_STYLES[card.paperColor] || PAPER_STYLES.cream;
+                const isFutureCapsule =
+                  Boolean(card.unlockAt) && new Date(card.unlockAt!).getTime() > nowMs;
+                const isLocked = isFutureCapsule && !isMine;
+                const liked = currentMemberId ? card.likes.includes(currentMemberId) : false;
 
-              return (
-                <article
-                  key={card.id}
-                  className={`rounded-[22px] border-[1.5px] p-4 shadow-sm ${style.bg} ${style.border}`}
-                >
-                  <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-dashed border-[#DFD2BF]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <AnimalAvatar
-                        animalType={sender.animalType}
-                        avatarUrl={sender.avatarUrl}
-                        size={32}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#4A3B2C] truncate">
-                          {sender.name} <span className="font-normal text-[#8F7C68]">→</span>{" "}
-                          {receiverName}
-                        </p>
-                        <p className="text-[10px] text-[#9A8875]">
-                          {formatRelativeTime(card.createdAt)}
-                        </p>
+                return (
+                  <article
+                    key={card.id}
+                    className={`flex items-start gap-2 ${isMine ? "justify-end" : "justify-start"}`}
+                  >
+                    {!isMine && (
+                      <div className="pt-0.5 shrink-0">
+                        <AnimalAvatar
+                          animalType={sender.animalType}
+                          avatarUrl={sender.avatarUrl}
+                          size={32}
+                        />
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {isPrivate && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#7C5A46] whitespace-nowrap">
-                          🔒 1:1 비밀
-                        </span>
-                      )}
-                      {card.unlockAt && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#8F6540] whitespace-nowrap">
-                          <Lock className="w-2.5 h-2.5" />
-                          타임캡슐
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                    )}
 
-                  {isLocked ? (
-                    <div className="py-5 text-center space-y-1.5">
-                      <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/80 border border-[#E2D4C0] text-xl">
-                        💌
-                      </div>
-                      <p className="font-hand text-base font-bold text-[#5C4B3B]">
-                        지정한 시간에 열리는 타임캡슐 엽서예요!
-                      </p>
-                      <p className="text-[11px] text-[#8F7C68]">
-                        개봉 예정: {formatShortDateTime(card.unlockAt!)}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-sm leading-[1.75] text-[#4A3B2C] whitespace-pre-wrap">
-                      {card.message}
-                    </p>
-                  )}
-
-                  <div className="mt-3 pt-2 flex items-center justify-between">
-                    <span className="font-hand text-xs text-[#9A8875]">
-                      {card.unlockAt && !isLocked
-                        ? new Date(card.unlockAt).getTime() > nowMs
-                          ? `🔒 ${formatShortDateTime(card.unlockAt)} 개봉 예정`
-                          : "✨ 타임캡슐이 열렸어요"
-                        : isPrivate
-                        ? "둘만 볼 수 있는 비밀 엽서"
-                        : "행복한 우리집 우체통"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => togglePostcardLike(card.id)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition-colors ${
-                        liked
-                          ? "bg-[#FCE5E3] border-[#F0B4AC] text-[#C95B4A] font-bold"
-                          : "bg-white/80 border-[#E5D9C8] text-[#8F7C68]"
+                    <div
+                      className={`flex flex-col max-w-[82%] min-w-0 ${
+                        isMine ? "items-end" : "items-start"
                       }`}
                     >
-                      <Heart className={`w-3.5 h-3.5 ${liked ? "fill-current" : ""}`} />
-                      {card.likes.length > 0 ? card.likes.length : "공감"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                      {/* 간결한 발신/수신 라벨 */}
+                      <div
+                        className={`flex items-center gap-1.5 px-1 mb-1 flex-wrap ${
+                          isMine ? "justify-end" : "justify-start"
+                        }`}
+                      >
+                        <span className="text-[11px] font-bold text-[#5C4B3B]">
+                          {isMine ? `To. ${receiverName}` : sender.name}
+                        </span>
+                        {isPrivate ? (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#FAF2E8] border border-[#E6D6C2] text-[#8C6447]">
+                            🔒 비밀
+                          </span>
+                        ) : (
+                          !isMine && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#F2F6F0] border border-[#D4E3CF] text-[#4E7554]">
+                              모두에게
+                            </span>
+                          )
+                        )}
+                        {card.unlockAt && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#8F6540]">
+                            <Lock className="w-2.5 h-2.5" />
+                            타임캡슐
+                          </span>
+                        )}
+                      </div>
+
+                      {/* 컴팩트 엽서 말풍선 */}
+                      <div
+                        className={`px-3.5 py-2.5 border-[1.5px] shadow-xs ${style.bg} ${style.border} ${
+                          isMine
+                            ? "rounded-[18px] rounded-tr-[5px]"
+                            : "rounded-[18px] rounded-tl-[5px]"
+                        }`}
+                      >
+                        {isLocked ? (
+                          <div className="py-2 px-1 text-center space-y-1">
+                            <p className="font-hand text-[15px] font-bold text-[#5C4B3B]">
+                              💌 타임캡슐 봉투가 잠겨 있어요
+                            </p>
+                            <p className="text-[11px] text-[#8F7C68]">
+                              {formatShortDateTime(card.unlockAt!)} 개봉
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-[13.5px] leading-[1.6] text-[#4A3B2C] whitespace-pre-wrap break-words">
+                            {card.message}
+                          </p>
+                        )}
+                        {isMine && isFutureCapsule && card.unlockAt && (
+                          <p className="text-[10px] text-[#8F6540] mt-1.5 pt-1 border-t border-dashed border-[#DFD2BF]">
+                            🔒 {formatShortDateTime(card.unlockAt)}에 상대방에게 열려요
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 시간 & 미니 공감 버튼 */}
+                      <div
+                        className={`mt-1 px-1 flex items-center gap-2 ${
+                          isMine ? "flex-row-reverse" : "flex-row"
+                        }`}
+                      >
+                        <span className="text-[10px] text-[#A69583]">
+                          {formatRelativeTime(card.createdAt)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => togglePostcardLike(card.id)}
+                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] border transition-colors active:scale-95 ${
+                            liked
+                              ? "bg-[#FCE5E3] border-[#F0B4AC] text-[#C95B4A] font-bold"
+                              : "bg-[#FFFDF9] border-[#E5D9C8] text-[#9A8875]"
+                          }`}
+                        >
+                          <Heart className={`w-3 h-3 ${liked ? "fill-current" : ""}`} />
+                          {card.likes.length > 0 ? card.likes.length : "공감"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
               {remainingPostcards > 0 && (
                 <button
                   type="button"
