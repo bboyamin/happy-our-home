@@ -18,11 +18,11 @@ export function ProfileGate() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/icon.svg"
-            alt="행복우리집"
+            alt="행복한 우리집"
             className="w-20 h-20 rounded-[24px] shadow-md mb-3 animate-float-slow"
           />
           <h1 className="font-hand text-4xl font-bold text-[#4A3B2C] tracking-tight">
-            행복우리집
+            행복한 우리집
           </h1>
           <p className="text-sm text-[#7C6A58] mt-1.5">
             우리 네 가족만의 따뜻한 작은 집이에요 🏡

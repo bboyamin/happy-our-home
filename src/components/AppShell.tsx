@@ -253,8 +253,8 @@ export function AppShell() {
       <div className="min-h-dvh diary-paper-bg flex items-center justify-center">
         <div className="text-center space-y-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="행복우리집" className="w-16 h-16 mx-auto animate-float-slow" />
-          <p className="font-hand text-xl text-[#7C6A58]">행복우리집 문 여는 중...</p>
+          <img src="/icon.svg" alt="행복한 우리집" className="w-16 h-16 mx-auto animate-float-slow" />
+          <p className="font-hand text-xl text-[#7C6A58]">행복한 우리집 문 여는 중...</p>
         </div>
       </div>
     );
@@ -275,9 +275,9 @@ export function AppShell() {
             className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="행복우리집" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-xs shrink-0" />
-            <span className="font-hand text-[21px] sm:text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5 whitespace-nowrap truncate">
-              행복우리집
+            <img src="/icon.svg" alt="행복한 우리집" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-xs shrink-0" />
+            <span className="font-hand text-[19px] sm:text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5 whitespace-nowrap truncate">
+              행복한 우리집
             </span>
           </button>
 

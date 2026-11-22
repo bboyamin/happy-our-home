@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = JSON.stringify({
-      title: title || "행복우리집 🏡",
+      title: title || "행복한 우리집 🏡",
       body: message || "가족에게서 따뜻한 소식이 도착했어요!",
       url,
       tag: `happy-home-${Date.now()}`,

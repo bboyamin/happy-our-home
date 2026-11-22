@@ -294,7 +294,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: "행복우리집 테스트 알림 🔔",
+          title: "행복한 우리집 테스트 알림 🔔",
           message: "알림이 정상적으로 잘 도착했어요! 이제 가족 소식을 바로 받아볼 수 있어요.",
           targetMemberId: currentMemberId,
           url: "/?tab=home",
@@ -320,7 +320,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       headerClassName="border-b border-dashed border-[#E6D9C5] bg-[#FAF4E8]"
       header={(requestClose) => (
         <div className="flex items-center justify-between px-5 pt-2 pb-3.5">
-          <h3 className="font-bold text-base text-[#4A3B2C]">행복우리집 설정</h3>
+          <h3 className="font-bold text-base text-[#4A3B2C]">행복한 우리집 설정</h3>
           <button
             type="button"
             onClick={requestClose}
@@ -538,7 +538,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
         {/* 앱 버전 정보 */}
         {appVersion && (
           <p className="text-center text-[11px] text-[#A69583] pt-1">
-            행복우리집 v{appVersion.version} · 빌드 {appVersion.buildId}
+            행복한 우리집 v{appVersion.version} · 빌드 {appVersion.buildId}
           </p>
         )}
       </div>

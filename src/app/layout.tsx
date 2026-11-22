@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "행복우리집",
+  title: "행복한 우리집",
   description: "기숙사에 있는 우리 아이들과 매일 따뜻한 마음을 나누는 4인 가족 다이어리",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "행복우리집",
+    title: "행복한 우리집",
   },
   icons: {
     icon: [

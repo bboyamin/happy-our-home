@@ -42,7 +42,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "행복우리집 🏡",
+    title: "행복한 우리집 🏡",
     body: "가족에게서 따뜻한 소식이 도착했어요!",
     url: "/",
   };

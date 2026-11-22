@@ -402,11 +402,16 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                       if (canReply) setPokeTarget(from);
                     }}
                     style={{ animationDelay: `${(idx % 4) * 0.45}s` }}
-                    className={`animate-float-bubble relative inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl border shadow-xs text-left transition-transform active:scale-95 ${style} ${
+                    className={`animate-float-bubble relative inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-2xl border shadow-xs text-left transition-transform active:scale-95 ${style} ${
                       isUnread ? "ring-2 ring-[#E89B8B]" : ""
                     }`}
                   >
-                    <span className="text-base leading-none">{pk.emoji}</span>
+                    <AnimalAvatar
+                      animalType={from.animalType}
+                      avatarUrl={from.avatarUrl}
+                      size={26}
+                      className="shrink-0"
+                    />
                     <div className="leading-tight">
                       <div className="flex items-center gap-1">
                         <span className="text-[11px] font-bold">

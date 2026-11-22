@@ -348,7 +348,7 @@ export function MailboxTab() {
                           : "✨ 타임캡슐이 열렸어요"
                         : isPrivate
                         ? "둘만 볼 수 있는 비밀 엽서"
-                        : "행복우리집 우체통"}
+                        : "행복한 우리집 우체통"}
                     </span>
                     <button
                       type="button"

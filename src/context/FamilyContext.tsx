@@ -963,7 +963,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const receiver = getMember(toId);
       showToast(`${receiver.name}에게 ${emoji} 마음을 보냈어요!`);
       void sendFamilyPush({
-        title: `행복우리집 ${emoji}`,
+        title: `행복한 우리집 ${emoji}`,
         message: `${sender.name}님이 '${label}' 마음을 보냈어요!`,
         targetMemberId: toId,
         url: "/?tab=home",
@@ -1007,7 +1007,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sender = getMember(currentMemberId);
       showToast(data.unlockAt ? "타임캡슐 엽서를 우체통에 넣었어요 🔒" : "따뜻한 엽서를 보냈어요 💌");
       void sendFamilyPush({
-        title: "행복우리집 우체통 💌",
+        title: "행복한 우리집 우체통 💌",
         message: data.unlockAt
           ? `${sender.name}님이 타임캡슐 엽서를 남겼어요!`
           : `${sender.name}님이 따뜻한 엽서를 보냈어요.`,
@@ -1351,7 +1351,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const uploader = getMember(item.uploadedBy);
       showToast("추억 앨범에 소중히 담았어요 📸");
       void sendFamilyPush({
-        title: "행복우리집 추억 앨범 📸",
+        title: "행복한 우리집 추억 앨범 📸",
         message: `${uploader.name}님이 새 사진/자료를 올렸어요!`,
         excludeMemberId: item.uploadedBy,
         url: "/?tab=album",
