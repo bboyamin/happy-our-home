@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Heart, Lock, Mail, PenLine, Send, Sparkles, X } from "lucide-react";
+import { Heart, Lock, Mail, PenLine, Reply, Send, Sparkles, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { getCurrentQuestion } from "@/data/dailyQuestions";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
@@ -44,6 +44,7 @@ export function MailboxTab() {
   }, [currentMemberId, currentQ.questionKey, myAnswer?.answer]);
 
   const [composeOpen, setComposeOpen] = useState(false);
+  const [replyTarget, setReplyTarget] = useState<PostcardItem | null>(null);
   const [toId, setToId] = useState<MemberId | "all">("all");
   const [paperColor, setPaperColor] = useState<PostcardItem["paperColor"]>("peach");
   const [message, setMessage] = useState("");
@@ -51,6 +52,24 @@ export function MailboxTab() {
   const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
   const [visiblePostcardCount, setVisiblePostcardCount] = useState(5);
+
+  const openNewCompose = () => {
+    setReplyTarget(null);
+    setToId("all");
+    setComposeOpen(true);
+  };
+
+  const openReplyCompose = (card: PostcardItem) => {
+    setReplyTarget(card);
+    setToId(card.fromId);
+    setIsTimeCapsule(false);
+    setComposeOpen(true);
+  };
+
+  const closeCompose = () => {
+    setComposeOpen(false);
+    setReplyTarget(null);
+  };
 
   // 나에게 온 엽서, 내가 보낸 엽서, 가족 모두에게 보낸 엽서만 표시
   const visiblePostcards = postcards.filter(
@@ -89,6 +108,7 @@ export function MailboxTab() {
     setIsTimeCapsule(false);
     setCapsuleDate(getNextFridayYmd());
     setCapsuleTime("20:00");
+    setReplyTarget(null);
     setComposeOpen(false);
   };
 
@@ -255,7 +275,7 @@ export function MailboxTab() {
           </div>
           <button
             type="button"
-            onClick={() => setComposeOpen(true)}
+            onClick={openNewCompose}
             className="px-3.5 py-1.5 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm active:scale-95"
           >
             <PenLine className="w-3.5 h-3.5" />
@@ -362,9 +382,9 @@ export function MailboxTab() {
                         )}
                       </div>
 
-                      {/* 시간 & 미니 공감 버튼 */}
+                      {/* 시간 & 미니 공감/답장 버튼 */}
                       <div
-                        className={`mt-1 px-1 flex items-center gap-2 ${
+                        className={`mt-1 px-1 flex items-center gap-1.5 flex-wrap ${
                           isMine ? "flex-row-reverse" : "flex-row"
                         }`}
                       >
@@ -383,6 +403,16 @@ export function MailboxTab() {
                           <Heart className={`w-3 h-3 ${liked ? "fill-current" : ""}`} />
                           {card.likes.length > 0 ? card.likes.length : "공감"}
                         </button>
+                        {!isMine && !isLocked && (
+                          <button
+                            type="button"
+                            onClick={() => openReplyCompose(card)}
+                            className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] border bg-[#FFFDF9] border-[#E5D9C8] text-[#6E5C49] font-medium transition-colors active:scale-95"
+                          >
+                            <Reply className="w-3 h-3" />
+                            답장
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -405,11 +435,15 @@ export function MailboxTab() {
       {/* 엽서 쓰기 모달 */}
       {composeOpen && (
         <BottomSheet
-          onClose={() => setComposeOpen(false)}
+          onClose={closeCompose}
           onSubmit={handleSendPostcard}
           header={(requestClose) => (
             <div className="flex items-center justify-between px-5 pt-2 pb-2">
-              <h3 className="font-bold text-base text-[#4A3B2C]">따뜻한 엽서 쓰기 💌</h3>
+              <h3 className="font-bold text-base text-[#4A3B2C]">
+                {replyTarget
+                  ? `${getMember(replyTarget.fromId).name}에게 답장 쓰기 💌`
+                  : "따뜻한 엽서 쓰기 💌"}
+              </h3>
               <button
                 type="button"
                 onClick={requestClose}
@@ -422,6 +456,28 @@ export function MailboxTab() {
           )}
         >
           <div className="px-5 pt-2 modal-bottom-safe space-y-4">
+            {/* 답장 대상 원문 미리보기 */}
+            {replyTarget && (
+              <div className="p-3 rounded-2xl bg-[#FAF6F0] border border-[#E5D9C8] space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6E5C49]">
+                    <Reply className="w-3 h-3" />
+                    {getMember(replyTarget.fromId).name}의 엽서에 답장
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTarget(null)}
+                    className="text-[11px] text-[#9A8875] px-1"
+                    aria-label="답장 원문 닫기"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs text-[#6B5B4B] line-clamp-2 leading-relaxed whitespace-pre-wrap break-words">
+                  {replyTarget.message}
+                </p>
+              </div>
+            )}
 
             {/* 받는 사람 */}
             <div>
@@ -486,7 +542,11 @@ export function MailboxTab() {
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
               required
-              placeholder="평소에 쑥스러워 못했던 따뜻한 말 한마디, 응원을 적어보세요."
+              placeholder={
+                replyTarget
+                  ? `${getMember(replyTarget.fromId).name}에게 보낼 따뜻한 답장을 적어보세요.`
+                  : "평소에 쑥스러워 못했던 따뜻한 말 한마디, 응원을 적어보세요."
+              }
               className={`w-full p-3.5 rounded-2xl border text-sm text-[#4A3B2C] focus:outline-none resize-none ${PAPER_STYLES[paperColor].bg} ${PAPER_STYLES[paperColor].border}`}
             />
 
@@ -547,7 +607,7 @@ export function MailboxTab() {
               type="submit"
               className="w-full py-3 rounded-2xl bg-[#4A3B2C] text-[#FFFDF9] font-bold text-sm active:scale-[0.98]"
             >
-              우체통에 넣기 💌
+              {replyTarget ? "답장 보내기 💌" : "우체통에 넣기 💌"}
             </button>
           </div>
         </BottomSheet>
