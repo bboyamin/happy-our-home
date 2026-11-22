@@ -49,8 +49,66 @@ export function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
+  const [navHidden, setNavHidden] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const initialBuildIdRef = useRef<string | null>(null);
+  const lastScrollYRef = useRef(0);
+
+  // 스크롤 방향에 따라 하단 메뉴 스르륵 숨김/표시 (모달 열림·iOS 바운스 안전 처리)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    lastScrollYRef.current = window.scrollY;
+
+    const handleScroll = () => {
+      // 바텀시트/모달이 열려 body 스크롤이 잠긴 상태에서는 무시
+      if (
+        document.body.style.overflow === "hidden" ||
+        profileEditOpen ||
+        settingsOpen ||
+        gameOpen ||
+        quizOpen
+      ) {
+        return;
+      }
+
+      const currentY = Math.max(0, window.scrollY);
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+
+      // 페이지 최상단 근처에서는 항상 표시
+      if (currentY <= 24) {
+        setNavHidden(false);
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      // iOS 최하단 탄성 바운스 구간에서는 흔들림 방지
+      if (maxScroll > 0 && currentY >= maxScroll - 8) {
+        lastScrollYRef.current = currentY;
+        return;
+      }
+
+      const delta = currentY - lastScrollYRef.current;
+      if (delta > 8 && currentY > 64) {
+        setNavHidden(true);
+        lastScrollYRef.current = currentY;
+      } else if (delta < -6) {
+        setNavHidden(false);
+        lastScrollYRef.current = currentY;
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [profileEditOpen, settingsOpen, gameOpen, quizOpen]);
+
+  // 탭 전환 시 하단 메뉴 항상 표시
+  useEffect(() => {
+    setNavHidden(false);
+    lastScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
+  }, [activeTab]);
 
   const applyAppUpdate = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -276,99 +334,115 @@ export function AppShell() {
   return (
     <div className="min-h-dvh diary-paper-bg overflow-x-hidden">
       <div className="w-full max-w-md mx-auto min-h-dvh flex flex-col relative">
-        {/* 상단 헤더 */}
-        <header className="sticky top-0 z-30 bg-[#FAF6F0]/92 backdrop-blur-md border-b border-dashed border-[#E4D7C5] px-3.5 sm:px-4 pb-2.5 header-safe flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab("home")}
-            className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="행복한 우리집" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-xs shrink-0" />
-            <span className="font-hand text-[19px] sm:text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5 whitespace-nowrap truncate">
-              행복한 우리집
-            </span>
-          </button>
-
-          <div className="flex items-center gap-1.5 shrink-0">
+        {/* 상단 헤더 (스크롤해도 항상 최상단 고정) */}
+        <header className="fixed top-0 left-0 right-0 z-30 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-md bg-[#FAF6F0]/94 backdrop-blur-md border-b border-dashed border-[#E4D7C5] px-3.5 sm:px-4 pb-2.5 header-safe flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setProfileEditOpen(true)}
-              className="flex items-center gap-1 pl-1 pr-2 py-0.5 sm:py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] shadow-xs active:scale-95 shrink-0"
-              title="내 프로필 및 상태 수정"
+              onClick={() => {
+                setActiveTab("home");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink"
             >
-              <AnimalAvatar
-                animalType={currentMember.animalType}
-                avatarUrl={currentMember.avatarUrl}
-                size={24}
-              />
-              <span className="text-[11px] sm:text-xs font-bold text-[#4A3B2C] max-w-[44px] truncate">
-                {currentMember.name}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icon.svg" alt="행복한 우리집" className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl shadow-xs shrink-0" />
+              <span className="font-hand text-[19px] sm:text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5 whitespace-nowrap truncate">
+                행복한 우리집
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setQuizOpen(true)}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#5B8C64] active:scale-95 shrink-0"
-              aria-label="수능 퀴즈"
-              title="수능 퀴즈"
-            >
-              <GraduationCap className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setProfileEditOpen(true)}
+                className="flex items-center gap-1 pl-1 pr-2 py-0.5 sm:py-1 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] shadow-xs active:scale-95 shrink-0"
+                title="내 프로필 및 상태 수정"
+              >
+                <AnimalAvatar
+                  animalType={currentMember.animalType}
+                  avatarUrl={currentMember.avatarUrl}
+                  size={24}
+                />
+                <span className="text-[11px] sm:text-xs font-bold text-[#4A3B2C] max-w-[44px] truncate">
+                  {currentMember.name}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setGameOpen(true)}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#D97B66] active:scale-95 shrink-0"
-              aria-label="블록블라스트 게임"
-              title="블록블라스트 게임"
-            >
-              <Gamepad2 className="w-4 h-4" />
-            </button>
+              <button
+                type="button"
+                onClick={() => setQuizOpen(true)}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#5B8C64] active:scale-95 shrink-0"
+                aria-label="수능 퀴즈"
+                title="수능 퀴즈"
+              >
+                <GraduationCap className="w-4 h-4" />
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#7C6A58] active:scale-95 shrink-0"
-              aria-label="설정"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+              <button
+                type="button"
+                onClick={() => setGameOpen(true)}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#D97B66] active:scale-95 shrink-0"
+                aria-label="블록블라스트 게임"
+                title="블록블라스트 게임"
+              >
+                <Gamepad2 className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#FFFDF9] border border-[#E5D9C8] flex items-center justify-center text-[#7C6A58] active:scale-95 shrink-0"
+                aria-label="설정"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </header>
 
-        {/* 새 버전 업데이트 안내 배너 (입력 중이거나 모달이 열려 있을 때 안전하게 표시) */}
-        {updateAvailable && (
-          <div className="mx-4 mt-3 px-3.5 py-2.5 rounded-2xl bg-[#FDF1EE] border border-[#F0CFC7] flex items-center justify-between gap-2 shadow-xs animate-pop-in">
-            <span className="text-xs font-bold text-[#7A3F32]">
-              ✨ 새로운 버전이 준비됐어요!
-            </span>
-            <button
-              type="button"
-              onClick={applyAppUpdate}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#D96B59] text-white text-[11px] font-bold shrink-0 active:scale-95"
-            >
-              <RefreshCw className="w-3 h-3" />
-              새 버전 적용하기
-            </button>
-          </div>
-        )}
-
-        {/* 메인 콘텐츠 */}
-        <main className="flex-1 px-4 pt-4 pb-safe">
-          {activeTab === "home" && (
-            <HomeTab onOpenProfileEdit={() => setProfileEditOpen(true)} />
+        {/* 메인 콘텐츠 (고정 헤더 높이만큼 안전 여백 확보) */}
+        <div className="main-header-offset flex-1 flex flex-col">
+          {/* 새 버전 업데이트 안내 배너 (입력 중이거나 모달이 열려 있을 때 안전하게 표시) */}
+          {updateAvailable && (
+            <div className="mx-4 mt-2 px-3.5 py-2.5 rounded-2xl bg-[#FDF1EE] border border-[#F0CFC7] flex items-center justify-between gap-2 shadow-xs animate-pop-in">
+              <span className="text-xs font-bold text-[#7A3F32]">
+                ✨ 새로운 버전이 준비됐어요!
+              </span>
+              <button
+                type="button"
+                onClick={applyAppUpdate}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#D96B59] text-white text-[11px] font-bold shrink-0 active:scale-95"
+              >
+                <RefreshCw className="w-3 h-3" />
+                새 버전 적용하기
+              </button>
+            </div>
           )}
-          {activeTab === "mailbox" && <MailboxTab />}
-          {activeTab === "weekend" && <WeekendTab />}
-          {activeTab === "album" && <AlbumTab />}
-          {activeTab === "lounge" && <LoungeTab />}
-        </main>
 
-        {/* 하단 5탭 네비게이션 */}
-        <nav className="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-md bg-[#FFFDF9]/96 backdrop-blur-md border-t border-[#E6D9C5] nav-safe shadow-[0_-4px_16px_rgba(74,59,44,0.06)]">
+          <main className="flex-1 px-4 pt-3 pb-safe">
+            {activeTab === "home" && (
+              <HomeTab onOpenProfileEdit={() => setProfileEditOpen(true)} />
+            )}
+            {activeTab === "mailbox" && <MailboxTab />}
+            {activeTab === "weekend" && <WeekendTab />}
+            {activeTab === "album" && <AlbumTab />}
+            {activeTab === "lounge" && <LoungeTab />}
+          </main>
+        </div>
+
+        {/* 하단 5탭 네비게이션 (스크롤 내리면 아래로 숨김, 올리면 스르륵 표시) */}
+        <nav
+          aria-hidden={navHidden}
+          className={`fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none transition-transform duration-300 ease-out will-change-transform ${
+            navHidden ? "translate-y-[115%]" : "translate-y-0"
+          }`}
+        >
+          <div
+            className={`${
+              navHidden ? "pointer-events-none" : "pointer-events-auto"
+            } w-full max-w-md bg-[#FFFDF9]/96 backdrop-blur-md border-t border-[#E6D9C5] nav-safe shadow-[0_-4px_16px_rgba(74,59,44,0.06)]`}
+          >
             <div className="grid grid-cols-5 px-1.5 pt-1.5 pb-1">
               {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
                 const active = activeTab === id;
@@ -376,7 +450,10 @@ export function AppShell() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setActiveTab(id)}
+                    onClick={() => {
+                      setActiveTab(id);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
                     className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl transition-all ${
                       active
                         ? "bg-[#FDF1EE] text-[#C96B57] font-bold"
@@ -394,7 +471,11 @@ export function AppShell() {
 
         {/* 토스트 알림 */}
         {toastMessage && (
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold shadow-lg animate-pop-in whitespace-nowrap">
+          <div
+            className={`fixed left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold shadow-lg animate-pop-in whitespace-nowrap transition-[bottom] duration-300 ${
+              navHidden ? "bottom-8" : "bottom-24"
+            }`}
+          >
             {toastMessage}
           </div>
         )}

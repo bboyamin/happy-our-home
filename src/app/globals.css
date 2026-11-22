@@ -193,6 +193,10 @@ input[type="time"] {
   padding-top: max(10px, env(safe-area-inset-top, 0px));
 }
 
+.main-header-offset {
+  padding-top: calc(max(10px, env(safe-area-inset-top, 0px)) + 58px);
+}
+
 .nav-safe {
   padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) * 0.55));
 }
