@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Lightbulb,
   Loader2,
+  Plane,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
+import TravelEnglishPanel from "@/components/TravelEnglishPanel";
+import { stopEnglishSpeech } from "@/lib/englishSpeech";
 import { formatRelativeTime } from "@/lib/dateUtils";
 
 interface SuneungQuizModalProps {
@@ -176,6 +179,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
   const defaultGrade: GradeLevel = currentMemberId === "daughter" ? "고1" : "고3";
 
   const [tab, setTab] = useState<"quiz" | "rewards">("quiz");
+  const [parentTab, setParentTab] = useState<"english" | "kids">("english");
   const [grade, setGrade] = useState<GradeLevel>(defaultGrade);
   const [subject, setSubject] = useState<SuneungSubject>("전 과목 종합");
   const [phase, setPhase] = useState<"lobby" | "loading" | "playing" | "result">("lobby");
@@ -322,22 +326,30 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
     }
   };
 
-  // ==================== 부모님 전용: 자녀 퀴즈 현황 대시보드 ====================
+  // ==================== 부모님 전용: 여행 영어 회화 & 자녀 퀴즈 현황 ====================
   if (!isStudent) {
     const children = members.filter((m) => m.id === "son" || m.id === "daughter");
+    const handleParentClose = () => {
+      stopEnglishSpeech();
+      onClose();
+    };
     return (
       <div data-readable-modal="true" className="fixed inset-0 z-50 bg-[#FAF6F0] flex flex-col items-center overflow-hidden">
         <div className="w-full max-w-md h-dvh flex flex-col px-4 pt-2 pb-4 header-safe">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-[#E4D7C5] shrink-0">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-dashed border-[#E4D7C5] shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <GraduationCap className="w-5 h-5 text-[#5B8C64] shrink-0" />
+              {parentTab === "english" ? (
+                <Plane className="w-5 h-5 text-[#5B8C64] shrink-0" />
+              ) : (
+                <GraduationCap className="w-5 h-5 text-[#5B8C64] shrink-0" />
+              )}
               <h2 className="font-hand text-2xl font-bold text-[#4A3B2C] leading-none pt-0.5 truncate">
-                우리 아이 수능 퀴즈 현황
+                {parentTab === "english" ? "여행 영어 회화" : "우리 아이 수능 퀴즈 현황"}
               </h2>
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleParentClose}
               className="w-9 h-9 rounded-full bg-[#4A3B2C] text-[#FFFDF9] flex items-center justify-center shrink-0 active:scale-95"
               aria-label="닫기"
             >
@@ -345,94 +357,131 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto py-4 space-y-4">
-            <div className="p-3.5 rounded-2xl bg-[#EEF6EC] border border-[#CDE0C8] text-xs text-[#35633C] leading-relaxed">
-              🎓 <strong>자녀 전용 수능 퀴즈 코너</strong>입니다. 아들(고3)과 딸(고1)이 과목별 5문제를 풀고 모은 포인트로 가족 쿠폰을 획득할 수 있어요!
-            </div>
+          {/* 부모님 전용 메뉴 전환 탭 */}
+          <div className="grid grid-cols-2 gap-1.5 bg-[#EFE7DB] p-1 rounded-2xl mt-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setParentTab("english")}
+              className={`py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                parentTab === "english"
+                  ? "bg-[#FFFDF9] text-[#4A3B2C] shadow-xs"
+                  : "text-[#7C6A58]"
+              }`}
+            >
+              <Plane className="w-3.5 h-3.5 text-[#5B8C64]" />
+              여행 영어 회화
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopEnglishSpeech();
+                setParentTab("kids");
+              }}
+              className={`py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all ${
+                parentTab === "kids"
+                  ? "bg-[#FFFDF9] text-[#4A3B2C] shadow-xs"
+                  : "text-[#7C6A58]"
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-[#D96B59]" />
+              아이들 퀴즈 현황
+            </button>
+          </div>
 
-            {children.map((child) => {
-              const st = child.quizStats || {
-                points: 0,
-                totalEarned: 0,
-                totalSolved: 0,
-                totalCorrect: 0,
-                perfectRounds: 0,
-                dailyDate: "",
-                dailyEarned: 0,
-                recent: [],
-              };
-              const acc =
-                st.totalSolved > 0 ? Math.round((st.totalCorrect / st.totalSolved) * 100) : 0;
+          <div className="flex-1 overflow-y-auto py-3.5 space-y-4">
+            {parentTab === "english" ? (
+              <TravelEnglishPanel memberId={currentMemberId || "parent"} />
+            ) : (
+              <>
+                <div className="p-3.5 rounded-2xl bg-[#EEF6EC] border border-[#CDE0C8] text-xs text-[#35633C] leading-relaxed">
+                  🎓 <strong>자녀 전용 수능 퀴즈 코너</strong>입니다. 아들(고3)과 딸(고1)이 과목별 5문제를 풀고 모은 포인트로 가족 쿠폰을 획득할 수 있어요!
+                </div>
 
-              return (
-                <section key={child.id} className="doodle-card p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <AnimalAvatar
-                        animalType={child.animalType}
-                        avatarUrl={child.avatarUrl}
-                        size={42}
-                      />
-                      <div className="min-w-0">
-                        <p className="font-bold text-sm text-[#4A3B2C] truncate">{child.name}</p>
-                        <p className="text-[11px] text-[#8F7C68]">{child.roleLabel}</p>
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FBF0C4] text-[#7D5B1C] text-xs font-bold shrink-0">
-                      <Coins className="w-3.5 h-3.5" />
-                      {st.points.toLocaleString()}P
-                    </span>
-                  </div>
+                {children.map((child) => {
+                  const st = child.quizStats || {
+                    points: 0,
+                    totalEarned: 0,
+                    totalSolved: 0,
+                    totalCorrect: 0,
+                    perfectRounds: 0,
+                    dailyDate: "",
+                    dailyEarned: 0,
+                    recent: [],
+                  };
+                  const acc =
+                    st.totalSolved > 0 ? Math.round((st.totalCorrect / st.totalSolved) * 100) : 0;
 
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#EAE0D0]">
-                      <p className="text-[10px] text-[#8F7C68]">누적 문제</p>
-                      <p className="font-bold text-sm text-[#4A3B2C]">{st.totalSolved}문제</p>
-                    </div>
-                    <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#EAE0D0]">
-                      <p className="text-[10px] text-[#8F7C68]">평균 정답률</p>
-                      <p className="font-bold text-sm text-[#5B8C64]">{acc}%</p>
-                    </div>
-                    <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#EAE0D0]">
-                      <p className="text-[10px] text-[#8F7C68]">만점 횟수</p>
-                      <p className="font-bold text-sm text-[#D96B59]">{st.perfectRounds}회 🏆</p>
-                    </div>
-                  </div>
-
-                  {st.recent && st.recent.length > 0 ? (
-                    <div className="space-y-1.5 pt-1">
-                      <p className="text-[11px] font-bold text-[#7C6A58]">최근 도전 기록</p>
-                      {st.recent.map((entry, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#EFE6D8]"
-                        >
-                          <span className="text-[#4A3B2C] font-medium truncate">
-                            [{entry.grade}] {entry.subject} ·{" "}
-                            <strong
-                              className={
-                                entry.correct === entry.total
-                                  ? "text-[#487A51]"
-                                  : "text-[#4A3B2C]"
-                              }
-                            >
-                              {entry.correct}/{entry.total}
-                            </strong>
-                          </span>
-                          <span className="text-[11px] text-[#9A8875] shrink-0 ml-2">
-                            +{entry.earnedPoints}P · {formatRelativeTime(entry.playedAt)}
-                          </span>
+                  return (
+                    <section key={child.id} className="doodle-card p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AnimalAvatar
+                            animalType={child.animalType}
+                            avatarUrl={child.avatarUrl}
+                            size={42}
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold text-sm text-[#4A3B2C] truncate">{child.name}</p>
+                            <p className="text-[11px] text-[#8F7C68]">{child.roleLabel}</p>
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-[#A69583] text-center py-2">
-                      아직 도전 기록이 없어요. 곧 첫 퀴즈에 도전할 거예요!
-                    </p>
-                  )}
-                </section>
-              );
-            })}
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FBF0C4] text-[#7D5B1C] text-xs font-bold shrink-0">
+                          <Coins className="w-3.5 h-3.5" />
+                          {st.points.toLocaleString()}P
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#EAE0D0]">
+                          <p className="text-[10px] text-[#8F7C68]">누적 문제</p>
+                          <p className="font-bold text-sm text-[#4A3B2C]">{st.totalSolved}문제</p>
+                        </div>
+                        <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#EAE0D0]">
+                          <p className="text-[10px] text-[#8F7C68]">평균 정답률</p>
+                          <p className="font-bold text-sm text-[#5B8C64]">{acc}%</p>
+                        </div>
+                        <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#EAE0D0]">
+                          <p className="text-[10px] text-[#8F7C68]">만점 횟수</p>
+                          <p className="font-bold text-sm text-[#D96B59]">{st.perfectRounds}회 🏆</p>
+                        </div>
+                      </div>
+
+                      {st.recent && st.recent.length > 0 ? (
+                        <div className="space-y-1.5 pt-1">
+                          <p className="text-[11px] font-bold text-[#7C6A58]">최근 도전 기록</p>
+                          {st.recent.map((entry, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#EFE6D8]"
+                            >
+                              <span className="text-[#4A3B2C] font-medium truncate">
+                                [{entry.grade}] {entry.subject} ·{" "}
+                                <strong
+                                  className={
+                                    entry.correct === entry.total
+                                      ? "text-[#487A51]"
+                                      : "text-[#4A3B2C]"
+                                  }
+                                >
+                                  {entry.correct}/{entry.total}
+                                </strong>
+                              </span>
+                              <span className="text-[11px] text-[#9A8875] shrink-0 ml-2">
+                                +{entry.earnedPoints}P · {formatRelativeTime(entry.playedAt)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#A69583] text-center py-2">
+                          아직 도전 기록이 없어요. 곧 첫 퀴즈에 도전할 거예요!
+                        </p>
+                      )}
+                    </section>
+                  );
+                })}
+              </>
+            )}
           </div>
         </div>
       </div>
