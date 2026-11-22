@@ -10,8 +10,6 @@ import {
   Headphones,
   Loader2,
   MessageCircle,
-  Mic,
-  MicOff,
   Plane,
   Play,
   Repeat,
@@ -23,8 +21,6 @@ import {
   Volume2,
 } from "lucide-react";
 import {
-  createEnglishRecognition,
-  isSpeechRecognitionSupported,
   isTtsSupported,
   speakEnglish,
   speakEnglishSequence,
@@ -140,13 +136,9 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [sequenceIndex, setSequenceIndex] = useState<number | null>(null);
   const [ttsReady, setTtsReady] = useState(false);
-  const [sttSupported, setSttSupported] = useState(false);
 
   // Step 2 (Active Recall) 상태
   const [revealedDrills, setRevealedDrills] = useState<Record<number, boolean>>({});
-  const [drillSpoken, setDrillSpoken] = useState<Record<number, string>>({});
-  const [recordingTarget, setRecordingTarget] = useState<string | null>(null);
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   // Step 3 (AI Roleplay) 상태
   const [rpTurns, setRpTurns] = useState<RoleplayTurn[]>([]);
@@ -166,18 +158,9 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
 
   useEffect(() => {
     setTtsReady(isTtsSupported());
-    setSttSupported(isSpeechRecognitionSupported());
-
-    // 브라우저 음성 목록 미리 로드 (iOS Safari / Chrome 대응)
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-      const handleVoices = () => window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = handleVoices;
-    }
 
     return () => {
       stopEnglishSpeech();
-      recognitionRef.current?.stop();
     };
   }, []);
 
@@ -266,7 +249,6 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
       saveSeenTitle(memberId, nextLesson.title);
       setStep("shadowing");
       setRevealedDrills({});
-      setDrillSpoken({});
       setRpTurns([
         {
           id: "rp-open",
@@ -285,37 +267,6 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
       );
     } finally {
       setLoadingLesson(false);
-    }
-  };
-
-  const startVoiceInput = (targetKey: string, onText: (text: string) => void) => {
-    if (recordingTarget === targetKey) {
-      recognitionRef.current?.stop();
-      setRecordingTarget(null);
-      return;
-    }
-    handleStopAllAudio();
-    recognitionRef.current?.stop();
-
-    const rec = createEnglishRecognition({
-      onResult: (transcript) => {
-        onText(transcript);
-      },
-      onEnd: () => {
-        setRecordingTarget(null);
-      },
-      onError: () => {
-        setRecordingTarget(null);
-      },
-    });
-
-    if (!rec) return;
-    recognitionRef.current = rec;
-    setRecordingTarget(targetKey);
-    try {
-      rec.start();
-    } catch {
-      setRecordingTarget(null);
     }
   };
 
@@ -694,7 +645,7 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
             step === "speaking" ? "bg-[#FFFDF9] text-[#4A3B2C] shadow-xs" : "text-[#7C6A58]"
           }`}
         >
-          <Mic className="w-3.5 h-3.5 shrink-0" />
+          <Eye className="w-3.5 h-3.5 shrink-0" />
           2. 말하기
         </button>
         <button
@@ -916,8 +867,6 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
 
           {lesson.speakingDrills.map((drill, idx) => {
             const revealed = Boolean(revealedDrills[idx]);
-            const drillKey = `drill-${idx}`;
-            const isRec = recordingTarget === drillKey;
 
             return (
               <div key={idx} className="doodle-card p-4 space-y-3">
@@ -944,46 +893,19 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
                   </div>
                 )}
 
-                {drillSpoken[idx] && (
-                  <div className="p-2.5 rounded-xl bg-[#F4F8F2] border border-[#CDE0C8] text-xs text-[#35633C]">
-                    🎤 내가 말한 영어: <strong>{drillSpoken[idx]}</strong>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2">
-                  {sttSupported && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        startVoiceInput(drillKey, (text) =>
-                          setDrillSpoken((prev) => ({ ...prev, [idx]: text }))
-                        )
-                      }
-                      className={`px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 border active:scale-95 ${
-                        isRec
-                          ? "bg-[#D96B59] text-white border-[#D96B59]"
-                          : "bg-[#FFFDF9] text-[#4A3B2C] border-[#E2D4C0]"
-                      }`}
-                    >
-                      {isRec ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                      {isRec ? "듣는 중..." : "말해보기"}
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRevealedDrills((prev) => ({ ...prev, [idx]: true }));
-                      if (ttsReady) {
-                        handleSpeak(`drill-ans-${idx}`, drill.targetEn);
-                      }
-                    }}
-                    className="flex-1 py-2 px-3 rounded-xl bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    {revealed ? "원어민 발음 다시 듣기" : "정답 & 원어민 발음 확인"}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRevealedDrills((prev) => ({ ...prev, [idx]: true }));
+                    if (ttsReady) {
+                      handleSpeak(`drill-ans-${idx}`, drill.targetEn);
+                    }
+                  }}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  {revealed ? "원어민 발음 다시 듣기" : "정답 & 원어민 발음 확인"}
+                </button>
 
                 {revealed && (
                   <div className="p-3 rounded-2xl bg-[#F1F8F0] border border-[#C5DFC1] space-y-1.5 animate-pop-in">
@@ -1225,24 +1147,6 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
             }}
             className="flex items-center gap-1.5 pt-1"
           >
-            {sttSupported && (
-              <button
-                type="button"
-                onClick={() => startVoiceInput("rp-input", (text) => setRpInput(text))}
-                className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 active:scale-95 ${
-                  recordingTarget === "rp-input"
-                    ? "bg-[#D96B59] text-white border-[#D96B59]"
-                    : "bg-[#FFFDF9] text-[#4A3B2C] border-[#E2D4C0]"
-                }`}
-                aria-label="음성으로 입력"
-              >
-                {recordingTarget === "rp-input" ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
-              </button>
-            )}
             <input
               type="text"
               value={rpInput}
