@@ -201,6 +201,7 @@ export default function BottomSheet({
     >
       <div
         ref={sheetRef}
+        data-readable-modal="true"
         onClick={(e) => e.stopPropagation()}
         className={`animate-sheet-up w-full max-w-md bg-[#FFFDF9] rounded-t-[28px] sm:rounded-[26px] border-t-2 sm:border-2 border-[#E5D9C8] flex flex-col overflow-hidden ${
           closing ? "pointer-events-none" : ""

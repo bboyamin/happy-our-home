@@ -282,7 +282,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
   if (!isStudent) {
     const children = members.filter((m) => m.id === "son" || m.id === "daughter");
     return (
-      <div className="fixed inset-0 z-50 bg-[#FAF6F0] flex flex-col items-center overflow-hidden">
+      <div data-readable-modal="true" className="fixed inset-0 z-50 bg-[#FAF6F0] flex flex-col items-center overflow-hidden">
         <div className="w-full max-w-md h-dvh flex flex-col px-4 pt-2 pb-4 header-safe">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-dashed border-[#E4D7C5] shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -397,7 +397,7 @@ export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
 
   // ==================== 자녀 전용: 수능 퀴즈 & 보상 교환소 ====================
   return (
-    <div className="fixed inset-0 z-50 bg-[#FAF6F0] flex flex-col items-center overflow-hidden">
+    <div data-readable-modal="true" className="fixed inset-0 z-50 bg-[#FAF6F0] flex flex-col items-center overflow-hidden">
       <div className="w-full max-w-md h-dvh flex flex-col px-4 pt-2 pb-4 header-safe">
         {/* 상단 바 */}
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-dashed border-[#E4D7C5] shrink-0">

@@ -22,6 +22,49 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  font-size: 16px;
+}
+
+/* 레이아웃(헤더·하단탭·카드 여백)은 100% 유지하고, 읽는 본문 글씨만 단계별 확대 */
+html[data-font-scale="md"] {
+  --text-boost: 1.5px;
+}
+
+html[data-font-scale="lg"] {
+  --text-boost: 3px;
+}
+
+html[data-font-scale="xl"] {
+  --text-boost: 4.5px;
+}
+
+html[data-font-scale="md"] .readable-body,
+html[data-font-scale="lg"] .readable-body,
+html[data-font-scale="xl"] .readable-body {
+  font-size: calc(0.92rem + var(--text-boost, 0px)) !important;
+  line-height: 1.72 !important;
+}
+
+html[data-font-scale="md"] main p:not(.no-scale),
+html[data-font-scale="lg"] main p:not(.no-scale),
+html[data-font-scale="xl"] main p:not(.no-scale),
+html[data-font-scale="md"] [data-readable-modal] p:not(.no-scale),
+html[data-font-scale="lg"] [data-readable-modal] p:not(.no-scale),
+html[data-font-scale="xl"] [data-readable-modal] p:not(.no-scale) {
+  font-size: calc(0.875rem + var(--text-boost, 0px));
+  line-height: 1.68;
+}
+
+html[data-font-scale="md"] main textarea,
+html[data-font-scale="lg"] main textarea,
+html[data-font-scale="xl"] main textarea,
+html[data-font-scale="md"] main input[type="text"],
+html[data-font-scale="lg"] main input[type="text"],
+html[data-font-scale="xl"] main input[type="text"] {
+  font-size: calc(0.875rem + var(--text-boost, 0px));
+}
+
 html,
 body {
   background-color: var(--paper-bg);

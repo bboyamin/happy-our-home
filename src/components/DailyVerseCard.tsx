@@ -135,7 +135,7 @@ export function DailyVerseCard() {
 
         <div className="mb-2.5 relative z-10 space-y-2">
           {(lang === "ko" || lang === "both") && (
-            <p className="font-verse text-[16px] leading-[1.72] text-[#3E3024] font-bold">
+            <p className="readable-body font-verse text-base leading-[1.72] text-[#3E3024] font-bold">
               &ldquo;{todayVerse.text}&rdquo;
             </p>
           )}
@@ -143,8 +143,8 @@ export function DailyVerseCard() {
             <p
               className={
                 lang === "en"
-                  ? "font-serif text-[15.5px] leading-[1.68] text-[#3E3024] font-semibold"
-                  : "font-serif text-[13.5px] leading-[1.6] text-[#6B5846] pt-1.5 border-t border-dashed border-[#EADEC9]"
+                  ? "readable-body font-serif text-[0.97rem] leading-[1.68] text-[#3E3024] font-semibold"
+                  : "readable-body font-serif text-[0.85rem] leading-[1.6] text-[#6B5846] pt-1.5 border-t border-dashed border-[#EADEC9]"
               }
             >
               &ldquo;{todayVerse.textEn}&rdquo;
@@ -211,10 +211,10 @@ export function DailyVerseCard() {
             <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-[#E7DAC6] space-y-2.5">
               {(lang === "ko" || lang === "both") && (
                 <div>
-                  <p className="font-verse text-[17px] leading-[1.8] text-[#3B2D20] font-bold">
+                  <p className="font-verse text-[1.06rem] leading-[1.8] text-[#3B2D20] font-bold">
                     &ldquo;{activeVerse.text}&rdquo;
                   </p>
-                  <p className="font-verse text-[11px] font-bold text-[#9A6B42] text-right mt-1">
+                  <p className="font-verse text-xs font-bold text-[#9A6B42] text-right mt-1">
                     — {activeVerse.ref} (개역개정)
                   </p>
                 </div>
@@ -229,13 +229,13 @@ export function DailyVerseCard() {
                   <p
                     className={
                       lang === "en"
-                        ? "font-serif text-[16.5px] leading-[1.75] text-[#3B2D20] font-semibold"
-                        : "font-serif text-[14.5px] leading-[1.68] text-[#5C4B3B]"
+                        ? "font-serif text-[1.03rem] leading-[1.75] text-[#3B2D20] font-semibold"
+                        : "font-serif text-[0.9rem] leading-[1.68] text-[#5C4B3B]"
                     }
                   >
                     &ldquo;{activeVerse.textEn}&rdquo;
                   </p>
-                  <p className="font-serif text-[11px] font-semibold text-[#9A6B42] text-right mt-1">
+                  <p className="font-serif text-xs font-semibold text-[#9A6B42] text-right mt-1">
                     — {activeVerse.refEn || activeVerse.ref} (NIV)
                   </p>
                 </div>

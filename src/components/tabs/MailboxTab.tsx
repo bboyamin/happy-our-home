@@ -351,7 +351,7 @@ export function MailboxTab() {
                             </p>
                           </div>
                         ) : (
-                          <p className="text-[13.5px] leading-[1.6] text-[#4A3B2C] whitespace-pre-wrap break-words">
+                          <p className="text-sm leading-[1.6] text-[#4A3B2C] whitespace-pre-wrap break-words">
                             {card.message}
                           </p>
                         )}

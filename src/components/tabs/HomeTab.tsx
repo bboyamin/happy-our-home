@@ -226,7 +226,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                 </span>
               </div>
 
-              <p className="text-[11px] text-[#7C6A58] mt-1.5 truncate">
+              <p className="no-scale text-[11px] text-[#7C6A58] mt-1.5 truncate">
                 {dday.isToday ? "오늘 집에 오는 날! 🎉" : `${dday.prettyDate} 저녁`}
               </p>
             </div>
@@ -310,7 +310,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-[#9A8875]">{m.roleLabel}</p>
+                    <p className="no-scale text-[11px] text-[#9A8875]">{m.roleLabel}</p>
                   </div>
                 </div>
 
@@ -421,7 +421,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                           {formatRelativeTime(pk.createdAt)}
                         </span>
                       </div>
-                      <p className="text-xs font-medium">{pk.label}</p>
+                      <p className="no-scale text-xs font-medium">{pk.label}</p>
                     </div>
                   </button>
                 );

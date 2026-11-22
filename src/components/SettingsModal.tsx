@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Send,
   Smartphone,
+  Type,
   X,
 } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
@@ -23,6 +24,15 @@ import { FamilyMember, MemberId } from "@/types/family";
 interface SettingsModalProps {
   onClose: () => void;
 }
+
+type FontScale = "sm" | "md" | "lg" | "xl";
+
+const FONT_SCALE_OPTIONS: { id: FontScale; label: string }[] = [
+  { id: "sm", label: "기본" },
+  { id: "md", label: "약간 크게" },
+  { id: "lg", label: "크게" },
+  { id: "xl", label: "아주 크게" },
+];
 
 type PushState =
   | "checking"
@@ -87,6 +97,24 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const [pushState, setPushState] = useState<PushState>("checking");
   const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [testingPush, setTestingPush] = useState(false);
+  const [fontScale, setFontScale] = useState<FontScale>(() => {
+    if (typeof window === "undefined") return "sm";
+    const saved = localStorage.getItem("happy_home_font_scale");
+    if (saved === "sm" || saved === "md" || saved === "lg" || saved === "xl") {
+      return saved;
+    }
+    return "sm";
+  });
+
+  const handleFontScaleChange = (next: FontScale) => {
+    setFontScale(next);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("happy_home_font_scale", next);
+      document.documentElement.dataset.fontScale = next;
+    }
+    const label = FONT_SCALE_OPTIONS.find((o) => o.id === next)?.label || "기본";
+    showToast(`글씨 크기를 '${label}'로 바꿨어요`);
+  };
   const [pinModalState, setPinModalState] = useState<{
     member: FamilyMember;
     mode: "verify" | "setup" | "change";
@@ -400,6 +428,41 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
             </button>
           </div>
         )}
+
+        {/* 글씨 크기 조절 (기기별 개별 저장) */}
+        <div className="p-4 rounded-2xl bg-[#FAF6F0] border border-[#E5D9C8] space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Type className="w-4 h-4 text-[#8F6540] shrink-0" />
+              <span className="text-sm font-bold text-[#4A3B2C] truncate">앱 글씨 크기</span>
+            </div>
+            <span className="text-[11px] text-[#8F7C68] shrink-0">내 폰에만 적용</span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5">
+            {FONT_SCALE_OPTIONS.map((opt) => {
+              const active = fontScale === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleFontScaleChange(opt.id)}
+                  className={`py-2 px-1 rounded-xl text-[11px] font-bold border transition-all active:scale-95 whitespace-nowrap ${
+                    active
+                      ? "bg-[#4A3B2C] text-[#FFFDF9] border-[#4A3B2C]"
+                      : "bg-[#FFFDF9] text-[#5C4B3B] border-[#E2D4C0]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="readable-body text-sm text-[#4A3B2C] bg-[#FFFDF9] px-3 py-2 rounded-xl border border-[#EAE0D0] leading-relaxed">
+            미리보기: 오늘도 행복한 우리집에서 따뜻한 마음을 나눠요 🏡
+          </p>
+        </div>
 
         {/* PWA 웹 푸시 알림 */}
         <div className="p-4 rounded-2xl bg-[#FAF6F0] border border-[#E5D9C8] space-y-2.5">

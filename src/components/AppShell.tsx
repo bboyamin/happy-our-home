@@ -67,6 +67,15 @@ export function AppShell() {
     }
   }, []);
 
+  // 저장된 기기별 글씨 크기 즉시 적용
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = localStorage.getItem("happy_home_font_scale");
+    if (saved === "sm" || saved === "md" || saved === "lg" || saved === "xl") {
+      document.documentElement.dataset.fontScale = saved;
+    }
+  }, []);
+
   // 백그라운드에서 돌아올 때 & 주기적으로 새 배포 버전 감지
   useEffect(() => {
     if (typeof window === "undefined") return;
