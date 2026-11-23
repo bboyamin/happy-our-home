@@ -567,15 +567,30 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (ddRes.data) {
-      setSpecialDdays(
-        ddRes.data.map((d) => ({
-          id: d.id,
-          title: d.title,
-          targetDate: d.target_date,
-          emoji: d.emoji || "🎉",
-          ownerId: d.owner_id || "all",
-        }))
-      );
+      const todayYmd = toYmd(getKstNow());
+      const expiredIds: string[] = [];
+      const activeDdays: SpecialDday[] = [];
+
+      for (const d of ddRes.data) {
+        if (d.target_date && d.target_date < todayYmd) {
+          expiredIds.push(d.id);
+        } else {
+          activeDdays.push({
+            id: d.id,
+            title: d.title,
+            targetDate: d.target_date,
+            emoji: d.emoji || "🎉",
+            ownerId: d.owner_id || "all",
+          });
+        }
+      }
+
+      setSpecialDdays(activeDdays);
+
+      // 지난 D-Day는 DB에서도 자동 정리
+      if (expiredIds.length > 0) {
+        void sb.from("special_ddays").delete().in("id", expiredIds);
+      }
     }
   }, []);
 
@@ -638,7 +653,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           if (parsed.coupons) setCoupons(parsed.coupons);
           if (parsed.albums) setAlbums(parsed.albums);
           if (parsed.lounge && parsed.lounge.length > 0) setLounge(parsed.lounge);
-          if (parsed.specialDdays) setSpecialDdays(parsed.specialDdays);
+          if (parsed.specialDdays) {
+            const todayYmd = toYmd(getKstNow());
+            setSpecialDdays(parsed.specialDdays.filter((d) => !d.targetDate || d.targetDate >= todayYmd));
+          }
         }
       } catch {
         // ignore broken localStorage

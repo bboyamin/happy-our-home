@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Calendar, Check, Heart, HeartHandshake, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Calendar, Check, ChevronDown, ChevronUp, Heart, HeartHandshake, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { DailyVerseCard } from "@/components/DailyVerseCard";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
 import BottomSheet from "@/components/BottomSheet";
 import EmojiPickerButton from "@/components/EmojiPickerButton";
-import { calculateDday, formatRelativeTime } from "@/lib/dateUtils";
+import { calculateDday, formatRelativeTime, getKstNow, toYmd } from "@/lib/dateUtils";
 import { FamilyMember, MemberId } from "@/types/family";
 
 interface HomeTabProps {
@@ -169,6 +169,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
   const [newDdayEmoji, setNewDdayEmoji] = useState("🎉");
   const [newDdayOwner, setNewDdayOwner] = useState<MemberId | "all">(currentMemberId || "all");
   const [burstDdayId, setBurstDdayId] = useState<string | null>(null);
+  const [showAllDdays, setShowAllDdays] = useState(false);
   const [lastSeenPokeAt, setLastSeenPokeAt] = useState<string>("");
 
   useEffect(() => {
@@ -192,15 +193,15 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
   );
   const pokeActions = pokeTarget ? getPokeActions(currentMemberId, pokeTarget.id) : [];
 
-  // 다가오는 D-Day 먼저(가까운 순), 지난 D-Day는 뒤로 정렬
+  // 지난 D-Day는 제외하고 오늘·다가오는 D-Day만 가까운 순으로 정렬
   const sortedDdays = [...specialDdays]
     .map((sd) => ({ sd, info: calculateDday(sd.targetDate) }))
-    .sort((a, b) => {
-      if (!a.info.isPast && b.info.isPast) return -1;
-      if (a.info.isPast && !b.info.isPast) return 1;
-      if (!a.info.isPast && !b.info.isPast) return a.info.days - b.info.days;
-      return b.info.days - a.info.days;
-    });
+    .filter(({ info }) => !info.isPast)
+    .sort((a, b) => a.info.days - b.info.days);
+
+  const visibleDdays = showAllDdays ? sortedDdays : sortedDdays.slice(0, 3);
+  const hiddenDdayCount = Math.max(0, sortedDdays.length - 3);
+  const todayYmd = toYmd(getKstNow());
 
   const openDdayModal = () => {
     setNewDdayOwner(currentMemberId || "all");
@@ -272,7 +273,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
           </button>
         ) : (
           <div className="space-y-2.5">
-            {sortedDdays.map(({ sd, info }, idx) => {
+            {visibleDdays.map(({ sd, info }, idx) => {
               const ownerMember =
                 sd.ownerId && sd.ownerId !== "all" ? getMember(sd.ownerId) : null;
               const theme = DDAY_CARD_THEMES[idx % DDAY_CARD_THEMES.length];
@@ -416,6 +417,26 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                 </div>
               );
             })}
+
+            {hiddenDdayCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAllDdays((prev) => !prev)}
+                className="w-full py-2 rounded-xl bg-[#FAF6F0] border border-dashed border-[#DFD2BF] text-xs font-bold text-[#7C6A58] hover:bg-[#F5EDE1] inline-flex items-center justify-center gap-1 transition-colors active:scale-[0.99]"
+              >
+                {showAllDdays ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    접기
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    D-Day {hiddenDdayCount}개 더보기
+                  </>
+                )}
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -807,6 +828,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                 )}
                 <input
                   type="date"
+                  min={todayYmd}
                   value={newDdayDate}
                   onChange={(e) => setNewDdayDate(e.target.value)}
                   required
