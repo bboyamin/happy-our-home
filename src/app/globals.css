@@ -272,6 +272,31 @@ input[type="time"] {
   animation: ddayPulseSoft 2.4s ease-in-out infinite;
 }
 
+/* 3D 플래시카드 플립 */
+.flip-perspective {
+  perspective: 1100px;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flip-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-back {
+  transform: rotateY(180deg);
+}
+
 @keyframes sheetUp {
   0% { transform: translateY(100%); }
   100% { transform: translateY(0); }

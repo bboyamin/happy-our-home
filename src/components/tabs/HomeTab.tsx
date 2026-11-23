@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Calendar, Check, ChevronDown, ChevronUp, Heart, HeartHandshake, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { DailyVerseCard } from "@/components/DailyVerseCard";
+import { DailyFlashcard } from "@/components/DailyFlashcard";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
 import BottomSheet from "@/components/BottomSheet";
 import EmojiPickerButton from "@/components/EmojiPickerButton";
@@ -439,7 +440,10 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
         )}
       </section>
 
-      {/* 3. 우리 가족 4인방 지금 (상태 말풍선 & 따뜻한 찌르기) */}
+      {/* 3. 오늘의 1분 암기카드 (AI 매일 1장 자동 출제) */}
+      <DailyFlashcard />
+
+      {/* 4. 우리 가족 4인방 지금 (상태 말풍선 & 따뜻한 찌르기) */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">

@@ -280,6 +280,7 @@ interface FamilyContextValue {
     correct: number;
     total: number;
   }) => Promise<{ earnedPoints: number; dailyLimitReached: boolean }>;
+  awardFlashcardBonus: (dateYmd: string, subjectLabel: string) => Promise<number>;
   redeemQuizReward: (reward: {
     cost: number;
     title: string;
@@ -891,6 +892,60 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       }
 
       return { earnedPoints: allowedEarned, dailyLimitReached };
+    },
+    [currentMemberId, members]
+  );
+
+  const awardFlashcardBonus = useCallback(
+    async (dateYmd: string, subjectLabel: string): Promise<number> => {
+      if (!currentMemberId || (currentMemberId !== "son" && currentMemberId !== "daughter")) {
+        return 0;
+      }
+      if (typeof window !== "undefined") {
+        const key = `happy_home_fc_bonus_${currentMemberId}_${dateYmd}`;
+        if (localStorage.getItem(key)) return 0;
+        localStorage.setItem(key, "1");
+      }
+
+      const cur = members.find((m) => m.id === currentMemberId);
+      const prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      const bonus = 5;
+      const nextStats: QuizStats = {
+        ...prevStats,
+        points: prevStats.points + bonus,
+        totalEarned: prevStats.totalEarned + bonus,
+        recent: [
+          {
+            subject: `1분 암기 · ${subjectLabel}`,
+            grade: cur?.id === "son" ? "고3" : "고1",
+            correct: 1,
+            total: 1,
+            earnedPoints: bonus,
+            playedAt: new Date().toISOString(),
+          },
+          ...(prevStats.recent || []),
+        ].slice(0, 5),
+      };
+
+      const nowIso = new Date().toISOString();
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === currentMemberId ? { ...m, quizStats: nextStats, updatedAt: nowIso } : m
+        )
+      );
+
+      const sb = getSupabaseClient();
+      if (sb) {
+        await sb
+          .from("family_members")
+          .update({
+            custom_dday_label: serializeMemberMeta(cur?.blockBlastBest || 0, nextStats),
+            updated_at: nowIso,
+          })
+          .eq("id", currentMemberId);
+      }
+
+      return bonus;
     },
     [currentMemberId, members]
   );
@@ -1657,6 +1712,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         updateMemberPin,
         updateBlockBlastBest,
         recordQuizRound,
+        awardFlashcardBonus,
         redeemQuizReward,
         pokes,
         sendPoke,
