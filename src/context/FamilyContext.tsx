@@ -96,7 +96,7 @@ const DEFAULT_MEMBERS: FamilyMember[] = [
   {
     id: "son",
     name: "아들",
-    roleLabel: "고3 기숙사",
+    roleLabel: "빛나는 주의 아들",
     animalType: "dog",
     avatarUrl: null,
     statusEmoji: "📚",
@@ -107,7 +107,7 @@ const DEFAULT_MEMBERS: FamilyMember[] = [
   {
     id: "daughter",
     name: "딸",
-    roleLabel: "고1 기숙사",
+    roleLabel: "사랑받는 주의 딸",
     animalType: "cat",
     avatarUrl: null,
     statusEmoji: "🍓",

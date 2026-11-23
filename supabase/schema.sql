@@ -22,8 +22,8 @@ INSERT INTO family_members (id, name, role_label, animal_type, status_emoji, sta
 VALUES
   ('dad', '아빠', '든든한 아빠', 'bear', '☕', '오늘도 우리 가족 응원해!'),
   ('mom', '엄마', '따뜻한 엄마', 'rabbit', '🌷', '주말에 맛있는 거 해줄게'),
-  ('son', '아들', '고3 기숙사', 'dog', '📚', '야자 끝나고 쉴게요!'),
-  ('daughter', '딸', '고1 기숙사', 'cat', '🍓', '집에 가고 싶다아')
+  ('son', '아들', '빛나는 주의 아들', 'dog', '📚', '야자 끝나고 쉴게요!'),
+  ('daughter', '딸', '사랑받는 주의 딸', 'cat', '🍓', '집에 가고 싶다아')
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. 따뜻한 찌르기 (마음 보내기)
