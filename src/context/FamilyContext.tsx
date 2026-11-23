@@ -19,7 +19,14 @@ import {
 } from "@/types/family";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { DEFAULT_LOUNGE_ITEMS } from "@/data/defaultLoungeIssues";
-import { getKstNow, getNextFridayYmd, getStartOfCurrentWeekKstIso, toYmd } from "@/lib/dateUtils";
+import {
+  calculateDday,
+  formatShortDateTime,
+  getKstNow,
+  getNextFridayYmd,
+  getStartOfCurrentWeekKstIso,
+  toYmd,
+} from "@/lib/dateUtils";
 
 const DEFAULT_QUIZ_STATS: QuizStats = {
   points: 0,
@@ -226,6 +233,12 @@ function makeUid(): string {
     const v = c === "x" ? r : (r & 0x3) | 0x8;
     return v.toString(16);
   });
+}
+
+function clipText(raw: string, maxLen = 80): string {
+  const oneLine = raw.replace(/\s+/g, " ").trim();
+  if (oneLine.length <= maxLen) return oneLine;
+  return `${oneLine.slice(0, maxLen).trimEnd()}…`;
 }
 
 async function sendFamilyPush(payload: {
@@ -981,8 +994,8 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const receiver = getMember(toId);
       showToast(`${receiver.name}에게 ${emoji} 마음을 보냈어요!`);
       void sendFamilyPush({
-        title: `행복한 우리집 ${emoji}`,
-        message: `${sender.name}님이 '${label}' 마음을 보냈어요!`,
+        title: `${emoji} ${sender.name}님이 보낸 마음`,
+        message: `"${clipText(label, 80)}"`,
         targetMemberId: toId,
         url: "/?tab=home",
       });
@@ -1023,12 +1036,15 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       }
 
       const sender = getMember(currentMemberId);
+      const receiverLabel = data.toId === "all" ? "가족 모두" : getMember(data.toId).name;
       showToast(data.unlockAt ? "타임캡슐 엽서를 우체통에 넣었어요 🔒" : "따뜻한 엽서를 보냈어요 💌");
       void sendFamilyPush({
-        title: "행복한 우리집 우체통 💌",
+        title: data.unlockAt
+          ? `🔒 ${sender.name}님의 타임캡슐 엽서`
+          : `💌 ${sender.name} → ${receiverLabel}`,
         message: data.unlockAt
-          ? `${sender.name}님이 타임캡슐 엽서를 남겼어요!`
-          : `${sender.name}님이 따뜻한 엽서를 보냈어요.`,
+          ? `${formatShortDateTime(data.unlockAt)}에 열리는 비밀 엽서가 도착했어요!`
+          : `"${clipText(newCard.message, 85)}"`,
         targetMemberId: data.toId,
         excludeMemberId: currentMemberId,
         url: "/?tab=mailbox&section=postcards",
@@ -1121,9 +1137,16 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         );
         void loadFromSupabase();
       }
+      const sender = getMember(currentMemberId);
       showToast("오늘의 질문에 답했어요 ✏️");
+      void sendFamilyPush({
+        title: `✏️ ${sender.name}님의 오늘의 질문 답변`,
+        message: `"${clipText(trimmed, 80)}"`,
+        excludeMemberId: currentMemberId,
+        url: "/?tab=mailbox",
+      });
     },
-    [answers, currentMemberId, loadFromSupabase, showToast]
+    [answers, currentMemberId, getMember, loadFromSupabase, showToast]
   );
 
   const toggleAnswerHeart = useCallback(
@@ -1191,8 +1214,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const sender = getMember(currentMemberId);
       showToast("주말 메뉴에 쏙 담았어요 🍱");
       void sendFamilyPush({
-        title: "이번 주말 먹고 싶은 것 🍱",
-        message: `${sender.name}님이 '${item.foodName}'을(를) 찜했어요!`,
+        title: `🍱 ${sender.name}님의 주말 메뉴 [${category}]`,
+        message: item.note
+          ? `${item.foodName} — "${clipText(item.note, 60)}"`
+          : `${item.foodName} 찜했어요!`,
         excludeMemberId: currentMemberId,
         url: "/?tab=weekend",
       });
@@ -1228,8 +1253,8 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         if (target.memberId !== currentMemberId) {
           const acceptor = getMember(currentMemberId);
           void sendFamilyPush({
-            title: "주말 메뉴 접수 완료 👩‍🍳",
-            message: `${acceptor.name}님이 '${target.foodName}' 메뉴를 접수했어요!`,
+            title: `👩‍🍳 ${acceptor.name}님이 메뉴를 접수했어요`,
+            message: `'${target.foodName}' 접수 완료! 주말에 맛있게 먹자 🍽️`,
             targetMemberId: target.memberId,
             url: "/?tab=weekend",
           });
@@ -1319,8 +1344,10 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       const receiver = getMember(toId);
       showToast(`${receiver.name}에게 쿠폰을 선물했어요 🎟️`);
       void sendFamilyPush({
-        title: `가족 쿠폰 도착 ${cp.emoji}`,
-        message: `${sender.name}님이 '${cp.title}' 쿠폰을 선물했어요!`,
+        title: `🎟️ ${sender.name} → ${receiver.name} 쿠폰 선물`,
+        message: cp.description
+          ? `${cp.emoji} ${cp.title} — "${clipText(cp.description, 55)}"`
+          : `${cp.emoji} ${cp.title} 쿠폰이 도착했어요!`,
         targetMemberId: toId,
         url: "/?tab=weekend&section=coupons",
       });
@@ -1330,6 +1357,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
   const useCoupon = useCallback(
     async (id: string) => {
+      const target = coupons.find((c) => c.id === id);
       const nowIso = new Date().toISOString();
       setCoupons((prev) =>
         prev.map((c) => (c.id === id ? { ...c, used: true, usedAt: nowIso } : c))
@@ -1339,8 +1367,17 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         await sb.from("family_coupons").update({ used: true, used_at: nowIso }).eq("id", id);
       }
       showToast("쿠폰 사용 도장 쾅! 🎉");
+      if (target && currentMemberId && target.fromId !== currentMemberId) {
+        const user = getMember(currentMemberId);
+        void sendFamilyPush({
+          title: `🎉 ${user.name}님이 쿠폰을 사용했어요!`,
+          message: `${target.emoji} ${target.title} (사용 도장 쾅!)`,
+          targetMemberId: target.fromId,
+          url: "/?tab=weekend&section=coupons",
+        });
+      }
     },
-    [showToast]
+    [coupons, currentMemberId, getMember, showToast]
   );
 
   const addAlbumItem = useCallback(
@@ -1367,10 +1404,13 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         });
       }
       const uploader = getMember(item.uploadedBy);
+      const tagPart = item.takenLabel ? ` [${item.takenLabel}]` : "";
       showToast("추억 앨범에 소중히 담았어요 📸");
       void sendFamilyPush({
-        title: "행복한 우리집 추억 앨범 📸",
-        message: `${uploader.name}님이 새 사진/자료를 올렸어요!`,
+        title: `📸 ${uploader.name}님의 새 추억${tagPart}`,
+        message: item.caption
+          ? `"${clipText(item.caption, 80)}"`
+          : `${item.fileName}을(를) 앨범에 올렸어요!`,
         excludeMemberId: item.uploadedBy,
         url: "/?tab=album",
       });
@@ -1518,8 +1558,17 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           content: cmt.content,
         });
       }
+      const commenter = getMember(currentMemberId);
+      const targetAlbum = albums.find((a) => a.id === albumId);
+      const albumHint = targetAlbum?.caption ? `[${clipText(targetAlbum.caption, 18)}] ` : "";
+      void sendFamilyPush({
+        title: `💬 ${commenter.name}님의 앨범 댓글`,
+        message: `${albumHint}"${clipText(cmt.content, 75)}"`,
+        excludeMemberId: currentMemberId,
+        url: "/?tab=album",
+      });
     },
-    [currentMemberId]
+    [albums, currentMemberId, getMember]
   );
 
   const addLoungeItem = useCallback(
@@ -1571,8 +1620,18 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         });
       }
       showToast("가족 D-Day가 등록되었어요 📅");
+      if (currentMemberId) {
+        const creator = getMember(currentMemberId);
+        const dInfo = calculateDday(item.targetDate);
+        void sendFamilyPush({
+          title: `📅 ${creator.name}님의 새 가족 D-Day`,
+          message: `${item.emoji} ${item.title} (${dInfo.prettyDate} · ${dInfo.badge})`,
+          excludeMemberId: currentMemberId,
+          url: "/?tab=home",
+        });
+      }
     },
-    [currentMemberId, showToast]
+    [currentMemberId, getMember, showToast]
   );
 
   const deleteSpecialDday = useCallback(async (id: string) => {
