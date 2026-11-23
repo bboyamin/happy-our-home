@@ -28,6 +28,7 @@ export function MailboxTab() {
     answers,
     saveQuestionAnswer,
     toggleAnswerHeart,
+    showToast,
   } = useFamily();
 
   const currentQ = getCurrentQuestion();
@@ -45,7 +46,8 @@ export function MailboxTab() {
 
   const [composeOpen, setComposeOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<PostcardItem | null>(null);
-  const [toId, setToId] = useState<MemberId | "all">("all");
+  const [toId, setToId] = useState<MemberId | "all" | null>(null);
+  const [recipientError, setRecipientError] = useState(false);
   const [paperColor, setPaperColor] = useState<PostcardItem["paperColor"]>("peach");
   const [message, setMessage] = useState("");
   const [isTimeCapsule, setIsTimeCapsule] = useState(false);
@@ -55,13 +57,15 @@ export function MailboxTab() {
 
   const openNewCompose = () => {
     setReplyTarget(null);
-    setToId("all");
+    setToId(null);
+    setRecipientError(false);
     setComposeOpen(true);
   };
 
   const openReplyCompose = (card: PostcardItem) => {
     setReplyTarget(card);
     setToId(card.fromId);
+    setRecipientError(false);
     setIsTimeCapsule(false);
     setComposeOpen(true);
   };
@@ -69,6 +73,7 @@ export function MailboxTab() {
   const closeCompose = () => {
     setComposeOpen(false);
     setReplyTarget(null);
+    setRecipientError(false);
   };
 
   // 나에게 온 엽서, 내가 보낸 엽서, 가족 모두에게 보낸 엽서만 표시
@@ -90,6 +95,11 @@ export function MailboxTab() {
 
   const handleSendPostcard = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!toId) {
+      setRecipientError(true);
+      showToast("받는 사람을 먼저 선택해 주세요! 💌");
+      return;
+    }
     if (!message.trim()) return;
 
     let unlockAt: string | null = null;
@@ -481,11 +491,20 @@ export function MailboxTab() {
 
             {/* 받는 사람 */}
             <div>
-              <label className="block text-xs font-bold text-[#7C6A58] mb-1.5">받는 사람</label>
-              <div className="flex flex-wrap gap-1.5">
+              <label className="block text-xs font-bold text-[#7C6A58] mb-1.5">
+                받는 사람 <span className="text-[#D96B59]">*</span>
+              </label>
+              <div
+                className={`flex flex-wrap gap-1.5 rounded-2xl transition-all ${
+                  recipientError && !toId ? "p-2 bg-[#FDF1EE] ring-2 ring-[#D96B59]" : ""
+                }`}
+              >
                 <button
                   type="button"
-                  onClick={() => setToId("all")}
+                  onClick={() => {
+                    setToId("all");
+                    setRecipientError(false);
+                  }}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
                     toId === "all"
                       ? "bg-[#4A3B2C] text-white border-[#4A3B2C]"
@@ -500,7 +519,10 @@ export function MailboxTab() {
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => setToId(m.id)}
+                      onClick={() => {
+                        setToId(m.id);
+                        setRecipientError(false);
+                      }}
                       className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
                         toId === m.id
                           ? "bg-[#4A3B2C] text-white border-[#4A3B2C]"
@@ -511,11 +533,19 @@ export function MailboxTab() {
                     </button>
                   ))}
               </div>
-              <p className="text-[11px] text-[#8F7C68] mt-1.5">
-                {toId === "all"
-                  ? "🏡 가족 4명 모두의 우체통에 공개돼요"
-                  : `🔒 나와 ${getMember(toId).name}, 둘만 볼 수 있는 비밀 엽서예요`}
-              </p>
+              {recipientError && !toId ? (
+                <p className="text-xs font-bold text-[#C95B4A] mt-1.5">
+                  ⚠️ 받는 사람을 먼저 선택해 주세요!
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#8F7C68] mt-1.5">
+                  {!toId
+                    ? "👆 보낼 가족(또는 가족 모두)을 먼저 골라주세요"
+                    : toId === "all"
+                    ? "🏡 가족 4명 모두의 우체통에 공개돼요"
+                    : `🔒 나와 ${getMember(toId).name}, 둘만 볼 수 있는 비밀 엽서예요`}
+                </p>
+              )}
             </div>
 
             {/* 편지지 색 */}

@@ -317,10 +317,10 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-start justify-between gap-2.5">
                     {/* 좌측: 설정한 가족 프로필 사진 + 코너 이모지 스티커 */}
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="relative shrink-0">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="relative shrink-0 mt-0.5">
                         {ownerMember ? (
                           <AnimalAvatar
                             animalType={ownerMember.animalType}
@@ -346,17 +346,17 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                         </span>
                       </div>
 
-                      {/* 중앙: 제목 + 입력한 날짜 + 남은 일수 문구 */}
+                      {/* 중앙: 제목(전체 표시) + 입력한 날짜 + 남은 일수 문구 */}
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <h3 className="font-bold text-sm text-[#4A3B2C] truncate">
+                        <div className="flex items-start gap-1 min-w-0">
+                          <h3 className="font-bold text-sm text-[#4A3B2C] leading-snug break-keep break-words">
                             {sd.title}
                           </h3>
                           {isHero && !info.isPast && (
-                            <Sparkles className="w-3.5 h-3.5 text-[#D99B3E] shrink-0" />
+                            <Sparkles className="w-3.5 h-3.5 text-[#D99B3E] shrink-0 mt-0.5" />
                           )}
                         </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <div className="mt-1 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
                           <span className="no-scale text-[11px] font-medium text-[#7C6A58] whitespace-nowrap">
                             {info.prettyDate}
                           </span>
@@ -369,14 +369,14 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                             {countdownCopy}
                           </span>
                         </div>
-                        <p className="no-scale text-[10px] text-[#9A8875] mt-0.5 truncate">
+                        <p className="no-scale text-[10px] text-[#9A8875] mt-0.5">
                           {ownerMember ? `${ownerMember.name}님이 등록` : "우리 가족 모두"}
                         </p>
                       </div>
                     </div>
 
                     {/* 우측: 큰 손글씨 D-Day 배지 + 삭제 버튼 */}
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0 pt-0.5">
                       <div
                         className={`px-2.5 py-1.5 rounded-2xl text-center min-w-[60px] shadow-xs ${
                           info.isPast ? "bg-[#D5C9B8] text-[#5C4B3B]" : theme.badge
