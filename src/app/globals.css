@@ -253,6 +253,25 @@ input[type="time"] {
   animation: popIn 0.22s ease-out;
 }
 
+@keyframes ddayBurst {
+  0% { transform: translateY(6px) scale(0.6); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(-28px) scale(1.15); opacity: 0; }
+}
+
+.animate-dday-burst {
+  animation: ddayBurst 0.85s ease-out forwards;
+}
+
+@keyframes ddayPulseSoft {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+
+.animate-dday-pulse {
+  animation: ddayPulseSoft 2.4s ease-in-out infinite;
+}
+
 @keyframes sheetUp {
   0% { transform: translateY(100%); }
   100% { transform: translateY(0); }

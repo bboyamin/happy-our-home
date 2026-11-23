@@ -317,7 +317,7 @@ interface FamilyContextValue {
   addLoungeItem: (item: Omit<LoungeItem, "id" | "createdAt">) => Promise<void>;
 
   specialDdays: SpecialDday[];
-  addSpecialDday: (title: string, targetDate: string, emoji: string) => Promise<void>;
+  addSpecialDday: (title: string, targetDate: string, emoji: string, ownerId?: MemberId | "all") => Promise<void>;
   deleteSpecialDday: (id: string) => Promise<void>;
 
   toastMessage: string | null;
@@ -1532,14 +1532,14 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addSpecialDday = useCallback(
-    async (title: string, targetDate: string, emoji: string) => {
+    async (title: string, targetDate: string, emoji: string, ownerId?: MemberId | "all") => {
       if (!title.trim() || !targetDate) return;
       const item: SpecialDday = {
         id: makeUid(),
         title: title.trim(),
         targetDate,
         emoji: emoji || "🎉",
-        ownerId: currentMemberId || "all",
+        ownerId: ownerId || currentMemberId || "all",
       };
       setSpecialDdays((prev) => [...prev, item]);
       const sb = getSupabaseClient();
@@ -1552,7 +1552,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           owner_id: item.ownerId,
         });
       }
-      showToast("특별 D-Day가 추가되었어요 📅");
+      showToast("가족 D-Day가 등록되었어요 📅");
     },
     [currentMemberId, showToast]
   );
