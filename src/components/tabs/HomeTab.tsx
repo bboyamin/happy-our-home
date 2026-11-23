@@ -8,7 +8,7 @@ import { AnimalAvatar } from "@/components/AnimalAvatar";
 import BottomSheet from "@/components/BottomSheet";
 import EmojiPickerButton from "@/components/EmojiPickerButton";
 import { calculateDday, formatRelativeTime, getKstNow, toYmd } from "@/lib/dateUtils";
-import { FamilyMember, MemberId } from "@/types/family";
+import { FamilyMember, MemberId, SpecialDday } from "@/types/family";
 
 interface HomeTabProps {
   onOpenProfileEdit: () => void;
@@ -170,6 +170,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
   const [newDdayOwner, setNewDdayOwner] = useState<MemberId | "all">(currentMemberId || "all");
   const [burstDdayId, setBurstDdayId] = useState<string | null>(null);
   const [showAllDdays, setShowAllDdays] = useState(false);
+  const [confirmDeleteDday, setConfirmDeleteDday] = useState<SpecialDday | null>(null);
   const [lastSeenPokeAt, setLastSeenPokeAt] = useState<string>("");
 
   useEffect(() => {
@@ -389,7 +390,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          deleteSpecialDday(sd.id);
+                          setConfirmDeleteDday(sd);
                         }}
                         className="p-1.5 rounded-full text-[#B4A391] hover:text-[#C96B57] hover:bg-white/70 transition-colors"
                         aria-label="D-Day 삭제"
@@ -848,6 +849,53 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
               우리 가족 D-Day 등록하기
             </button>
           </form>
+        </div>
+      )}
+      {/* D-Day 삭제 확인 모달 */}
+      {confirmDeleteDday && (
+        <div
+          className="fixed inset-0 z-50 bg-[#3B2E22]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setConfirmDeleteDday(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-pop-in w-full max-w-[310px] bg-[#FFFDF9] rounded-[24px] border-2 border-[#E5D9C8] p-5 space-y-4 shadow-2xl text-center"
+          >
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FDF1EE] border border-[#F2CFC6] flex items-center justify-center text-2xl">
+              {confirmDeleteDday.emoji}
+            </div>
+            <div className="space-y-1">
+              <h3 className="font-bold text-sm text-[#4A3B2C]">
+                이 D-Day를 삭제할까요?
+              </h3>
+              <p className="text-xs font-bold text-[#B85746]">
+                &ldquo;{confirmDeleteDday.title}&rdquo;
+              </p>
+              <p className="no-scale text-[11px] text-[#8F7C68]">
+                {calculateDday(confirmDeleteDday.targetDate).prettyDate} · 삭제하면 가족 모두의 화면에서 사라져요
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDday(null)}
+                className="flex-1 py-2.5 rounded-xl bg-[#FAF6F0] border border-[#DFD2BF] text-xs font-bold text-[#7C6A58] active:scale-95"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const id = confirmDeleteDday.id;
+                  setConfirmDeleteDday(null);
+                  await deleteSpecialDday(id);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#D96B59] text-white text-xs font-bold active:scale-95"
+              >
+                삭제할게요
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
