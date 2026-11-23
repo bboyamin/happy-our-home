@@ -369,9 +369,6 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
                             {countdownCopy}
                           </span>
                         </div>
-                        <p className="no-scale text-[10px] text-[#9A8875] mt-0.5">
-                          {ownerMember ? `${ownerMember.name}님이 등록` : "우리 가족 모두"}
-                        </p>
                       </div>
                     </div>
 
