@@ -238,7 +238,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
       <DailyVerseCard />
 
       {/* 2. 우리 가족 공유 D-Day 보드 */}
-      <section className="doodle-card p-4 space-y-3">
+      <section id="section-dday" className="doodle-card p-4 space-y-3 scroll-mt-28">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <Calendar className="w-4 h-4 text-[#D97B66] shrink-0" />
@@ -444,7 +444,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
       <DailyFlashcard />
 
       {/* 4. 우리 가족 4인방 지금 (상태 말풍선 & 따뜻한 찌르기) */}
-      <section className="space-y-2.5">
+      <section id="section-pokes" className="space-y-2.5 scroll-mt-28">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">
             <HeartHandshake className="w-4 h-4 text-[#D97B66]" />

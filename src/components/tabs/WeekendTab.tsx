@@ -269,7 +269,7 @@ export function WeekendTab() {
       </section>
 
       {/* 3. 가족 쿠폰북 */}
-      <section id="section-coupons" className="doodle-card p-4 space-y-3 scroll-mt-16">
+      <section id="section-coupons" className="doodle-card p-4 space-y-3 scroll-mt-28">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Ticket className="w-4 h-4 text-[#C98A54]" />

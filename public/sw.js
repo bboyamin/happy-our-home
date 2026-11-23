@@ -1,4 +1,4 @@
-const CACHE_NAME = "happy-our-home-v6";
+const CACHE_NAME = "happy-our-home-v7";
 const NAV_CACHE_NAME = "happy-home-nav-v1";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
 
@@ -74,24 +74,40 @@ self.addEventListener("notificationclick", (event) => {
   const parsedUrl = new URL(targetUrl, self.location.origin);
   const targetTab = parsedUrl.searchParams.get("tab") || "home";
   const targetSection = parsedUrl.searchParams.get("section") || "";
+  const targetModal = parsedUrl.searchParams.get("modal") || "";
+  const ts = Date.now();
 
   const navPayload = {
+    type: "NAVIGATE_TAB",
     tab: targetTab,
     section: targetSection,
-    ts: Date.now(),
+    modal: targetModal,
+    url: parsedUrl.href,
+    ts,
   };
+
+  const pendingNavUrl = new URL("/__pending_nav__", self.location.origin).href;
 
   event.waitUntil(
     (async () => {
-      // iOS PWA 백그라운드 복귀 시 postMessage/navigate 유실 대비: Cache에 목적지 임시 저장
+      // 1) Cache API에 절대 URL 키로 목적지 저장 (iOS PWA 백그라운드 복귀 시 가장 확실한 전달 채널)
       try {
         const navCache = await caches.open(NAV_CACHE_NAME);
         await navCache.put(
-          "/__pending_nav__",
+          pendingNavUrl,
           new Response(JSON.stringify(navPayload), {
             headers: { "Content-Type": "application/json" },
           })
         );
+      } catch {}
+
+      // 2) BroadcastChannel로 즉시 브로드캐스트 (지원 브라우저/iOS 15.4+)
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const bc = new BroadcastChannel("happy-home-nav");
+          bc.postMessage(navPayload);
+          bc.close();
+        }
       } catch {}
 
       const clients = await self.clients.matchAll({
@@ -99,27 +115,31 @@ self.addEventListener("notificationclick", (event) => {
         includeUncontrolled: true,
       });
 
-      for (const client of clients) {
-        if ("focus" in client) {
-          await client.focus();
-          const msg = {
-            type: "NAVIGATE_TAB",
-            tab: targetTab,
-            section: targetSection,
-            url: parsedUrl.href,
-          };
+      const sameOriginClient =
+        clients.find((c) => c.url && c.url.startsWith(self.location.origin)) || clients[0];
+
+      if (sameOriginClient) {
+        try {
+          if ("focus" in sameOriginClient) {
+            await sameOriginClient.focus();
+          }
+        } catch {}
+
+        // 3) iOS WebKit 백그라운드 깨어남 지연 대비 다중 postMessage 전송
+        try {
+          sameOriginClient.postMessage(navPayload);
+        } catch {}
+
+        for (const delay of [300, 800]) {
+          await new Promise((r) => setTimeout(r, delay));
           try {
-            client.postMessage(msg);
+            sameOriginClient.postMessage(navPayload);
           } catch {}
-          // iOS 백그라운드에서 막 깨어난 직후 메시지 유실 방지용 재전송
-          await new Promise((r) => setTimeout(r, 350));
-          try {
-            client.postMessage(msg);
-          } catch {}
-          return;
         }
+        return;
       }
 
+      // 열려있는 창이 없을 때는 쿼리가 포함된 URL로 새 창 열기
       if (self.clients.openWindow) {
         await self.clients.openWindow(parsedUrl.href);
       }

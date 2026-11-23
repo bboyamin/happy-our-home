@@ -712,7 +712,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   // PWA 서비스 워커 등록
   useEffect(() => {
     if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
     }
   }, []);
 
@@ -886,7 +886,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
             title: "수능 퀴즈 만점 달성! 🏆",
             message: `${cur.name}님이 ${result.grade} ${result.subject} 퀴즈에서 ${result.correct}/${result.total} 만점을 받았어요!`,
             targetMemberId: parentId,
-            url: "/?tab=home",
+            url: "/?tab=home&modal=quiz-kids",
           });
         }
       }
@@ -1052,7 +1052,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         title: `${emoji} ${sender.name}님이 보낸 마음`,
         message: `"${clipText(label, 80)}"`,
         targetMemberId: toId,
-        url: "/?tab=home",
+        url: "/?tab=home&section=pokes",
       });
     },
     [currentMemberId, getMember, showToast]
@@ -1682,7 +1682,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           title: `📅 ${creator.name}님의 새 가족 D-Day`,
           message: `${item.emoji} ${item.title} (${dInfo.prettyDate} · ${dInfo.badge})`,
           excludeMemberId: currentMemberId,
-          url: "/?tab=home",
+          url: "/?tab=home&section=dday",
         });
       }
     },

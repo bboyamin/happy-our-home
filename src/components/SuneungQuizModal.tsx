@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Award,
@@ -26,6 +26,7 @@ import { formatRelativeTime } from "@/lib/dateUtils";
 
 interface SuneungQuizModalProps {
   onClose: () => void;
+  initialParentTab?: "english" | "kids";
 }
 
 type SuneungSubject = "전 과목 종합" | "국어" | "영어" | "수학" | "한국사" | "탐구·상식";
@@ -172,14 +173,20 @@ function saveWrongQuestions(memberId: string, list: QuizItem[]) {
   }
 }
 
-export default function SuneungQuizModal({ onClose }: SuneungQuizModalProps) {
+export default function SuneungQuizModal({
+  onClose,
+  initialParentTab = "english",
+}: SuneungQuizModalProps) {
   const { currentMemberId, currentMember, members, recordQuizRound, redeemQuizReward } = useFamily();
 
   const isStudent = currentMemberId === "son" || currentMemberId === "daughter";
   const defaultGrade: GradeLevel = currentMemberId === "daughter" ? "고1" : "고3";
 
   const [tab, setTab] = useState<"quiz" | "rewards">("quiz");
-  const [parentTab, setParentTab] = useState<"english" | "kids">("english");
+  const [parentTab, setParentTab] = useState<"english" | "kids">(initialParentTab);
+  useEffect(() => {
+    setParentTab(initialParentTab);
+  }, [initialParentTab]);
   const [grade, setGrade] = useState<GradeLevel>(defaultGrade);
   const [subject, setSubject] = useState<SuneungSubject>("전 과목 종합");
   const [phase, setPhase] = useState<"lobby" | "loading" | "playing" | "result">("lobby");

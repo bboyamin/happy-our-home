@@ -75,7 +75,7 @@ function isStandaloneMode(): boolean {
 async function getReadyRegistration(timeoutMs = 8000): Promise<ServiceWorkerRegistration> {
   let reg = await navigator.serviceWorker.getRegistration();
   if (!reg) {
-    reg = await navigator.serviceWorker.register("/sw.js");
+    reg = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
   }
   return await Promise.race([
     navigator.serviceWorker.ready,

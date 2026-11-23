@@ -49,10 +49,13 @@ export function AppShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
+  const [quizInitialParentTab, setQuizInitialParentTab] = useState<"english" | "kids">("english");
   const [navHidden, setNavHidden] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const initialBuildIdRef = useRef<string | null>(null);
   const lastScrollYRef = useRef(0);
+  const lastHandledNavTsRef = useRef<number>(0);
+  const lastDeepLinkAtRef = useRef<number>(0);
 
   // 스크롤 방향에 따라 하단 메뉴 스르륵 숨김/표시 (모달 열림·iOS 바운스 안전 처리)
   useEffect(() => {
@@ -164,8 +167,21 @@ export function AppShell() {
           const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA";
           const isModalOpen = profileEditOpen || settingsOpen || gameOpen || quizOpen;
 
-          if (autoReloadIfSafe && !isTyping && !isModalOpen && !sessionStorage.getItem(reloadedKey)) {
+          const isRecentDeepLink = Date.now() - lastDeepLinkAtRef.current < 8000;
+
+          if (
+            autoReloadIfSafe &&
+            !isTyping &&
+            !isModalOpen &&
+            !isRecentDeepLink &&
+            !sessionStorage.getItem(reloadedKey)
+          ) {
             sessionStorage.setItem(reloadedKey, "1");
+            // 리로드 후에도 현재 보고 있던 탭 유지
+            sessionStorage.setItem(
+              "happy_home_restore_nav",
+              JSON.stringify({ tab: activeTab, section: pendingSection || "", ts: Date.now() })
+            );
             window.location.reload();
           } else {
             setUpdateAvailable(true);
@@ -200,16 +216,32 @@ export function AppShell() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
-  }, [profileEditOpen, settingsOpen, gameOpen, quizOpen]);
+  }, [profileEditOpen, settingsOpen, gameOpen, quizOpen, activeTab, pendingSection]);
 
   const navigateToTarget = useCallback(
-    (tab: AppTab, section?: string | null) => {
+    (tab: AppTab, section?: string | null, modal?: string | null, navTs?: number) => {
+      if (navTs && navTs <= lastHandledNavTsRef.current) {
+        return;
+      }
+      if (navTs) {
+        lastHandledNavTsRef.current = navTs;
+      }
+      lastDeepLinkAtRef.current = Date.now();
+
       setActiveTab(tab);
       setPendingSection(section || null);
+      setNavHidden(false);
       setProfileEditOpen(false);
       setSettingsOpen(false);
       setGameOpen(false);
-      setQuizOpen(false);
+
+      if (modal === "quiz-kids") {
+        setQuizInitialParentTab("kids");
+        setQuizOpen(true);
+      } else {
+        setQuizOpen(false);
+      }
+
       void refreshData();
       if (!section) {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -218,30 +250,67 @@ export function AppShell() {
     [refreshData]
   );
 
-  // 앱이 준비되고 해당 탭이 실제로 렌더링된 뒤 목표 섹션(받은 엽서 / 쿠폰북 등)으로 정확히 스크롤
+  // 앱이 준비되고 해당 탭이 실제로 렌더링된 뒤 목표 섹션(받은 엽서 / 쿠폰북 / D-Day / 마음)으로 정확히 스크롤
   useEffect(() => {
     if (!ready || !currentMember || !pendingSection) return;
-    const timer = window.setTimeout(() => {
+    const scrollToEl = () => {
       const el = document.getElementById(`section-${pendingSection}`);
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "start" });
       }
+    };
+    const t1 = window.setTimeout(scrollToEl, 220);
+    const t2 = window.setTimeout(() => {
+      scrollToEl();
       setPendingSection(null);
-    }, 220);
-    return () => window.clearTimeout(timer);
+    }, 650);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   }, [ready, currentMember, activeTab, pendingSection]);
 
-  // 알림 클릭으로 앱을 열었을 때 (URL 쿼리 + SW postMessage + Cache pending-nav 3중 보장)
+  // 알림 클릭으로 앱을 열었을 때 (URL 쿼리 + SW postMessage + BroadcastChannel + Cache API 4중 보장)
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    const pendingNavUrl = new URL("/__pending_nav__", window.location.origin).href;
+
+    const applyNavPayload = (data: {
+      tab?: string | null;
+      section?: string | null;
+      modal?: string | null;
+      ts?: number;
+    }) => {
+      if (data.ts && Date.now() - data.ts > 60000) return false;
+      const tab = parseTabParam(data.tab || null);
+      if (!tab) return false;
+      navigateToTarget(tab, data.section || null, data.modal || null, data.ts);
+      return true;
+    };
 
     const applyTabFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
       const tab = parseTabParam(params.get("tab"));
       const section = params.get("section");
+      const modal = params.get("modal");
       if (tab) {
-        navigateToTarget(tab, section);
+        navigateToTarget(tab, section, modal);
         window.history.replaceState({}, "", "/");
+      }
+    };
+
+    const applyRestoreFromSession = () => {
+      try {
+        const raw = sessionStorage.getItem("happy_home_restore_nav");
+        if (!raw) return;
+        sessionStorage.removeItem("happy_home_restore_nav");
+        const parsed = JSON.parse(raw) as { tab?: string; section?: string; ts?: number };
+        if (parsed.ts && Date.now() - parsed.ts < 15000) {
+          applyNavPayload(parsed);
+        }
+      } catch {
+        // ignore
       }
     };
 
@@ -249,47 +318,71 @@ export function AppShell() {
       if (!("caches" in window)) return;
       try {
         const navCache = await caches.open("happy-home-nav-v1");
-        const res = await navCache.match("/__pending_nav__");
+        const res =
+          (await navCache.match(pendingNavUrl)) || (await navCache.match("/__pending_nav__"));
         if (!res) return;
-        await navCache.delete("/__pending_nav__");
-        const data = (await res.json()) as { tab?: string; section?: string; ts?: number };
-        // 최근 60초 이내에 클릭한 알림만 반영
-        if (data.ts && Date.now() - data.ts < 60000) {
-          const tab = parseTabParam(data.tab || null);
-          if (tab) {
-            navigateToTarget(tab, data.section || null);
-          }
-        }
+        const data = (await res.json()) as {
+          tab?: string;
+          section?: string;
+          modal?: string;
+          ts?: number;
+        };
+        await navCache.delete(pendingNavUrl).catch(() => {});
+        await navCache.delete("/__pending_nav__").catch(() => {});
+        applyNavPayload(data);
       } catch {
         // ignore cache error
       }
     };
 
-    // iOS에서 SW 기록과 포그라운드 복귀 타이밍 경쟁 방지를 위해 3회 체크
+    // iOS에서 SW 기록과 포그라운드 복귀 타이밍 경쟁 방지를 위해 다중 체크 (ts로 중복 실행 차단)
     const scheduleCacheChecks = () => {
       void consumePendingNavFromCache();
-      window.setTimeout(() => void consumePendingNavFromCache(), 350);
-      window.setTimeout(() => void consumePendingNavFromCache(), 850);
+      window.setTimeout(() => void consumePendingNavFromCache(), 250);
+      window.setTimeout(() => void consumePendingNavFromCache(), 600);
+      window.setTimeout(() => void consumePendingNavFromCache(), 1200);
     };
 
+    applyRestoreFromSession();
     applyTabFromUrl();
     scheduleCacheChecks();
 
-    // 백그라운드에 열려 있던 앱이 알림 클릭(postMessage)으로 돌아올 때 즉시 탭 전환
-    const handleSwMessage = (event: MessageEvent) => {
-      if (event.data?.type === "NAVIGATE_TAB") {
-        const tab = parseTabParam(event.data.tab);
-        if (tab) {
-          if ("caches" in window) {
-            caches
-              .open("happy-home-nav-v1")
-              .then((c) => c.delete("/__pending_nav__"))
-              .catch(() => {});
-          }
-          navigateToTarget(tab, event.data.section || null);
+    const handleNavMessage = (payload: {
+      type?: string;
+      tab?: string;
+      section?: string;
+      modal?: string;
+      ts?: number;
+    }) => {
+      if (payload?.type === "NAVIGATE_TAB") {
+        if ("caches" in window) {
+          caches
+            .open("happy-home-nav-v1")
+            .then((c) => {
+              void c.delete(pendingNavUrl);
+              void c.delete("/__pending_nav__");
+            })
+            .catch(() => {});
         }
+        applyNavPayload(payload);
       }
     };
+
+    const handleSwMessage = (event: MessageEvent) => {
+      handleNavMessage(event.data);
+    };
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("happy-home-nav");
+        bc.onmessage = (event: MessageEvent) => {
+          handleNavMessage(event.data);
+        };
+      }
+    } catch {
+      bc = null;
+    }
 
     const handleVisibleCheckNav = () => {
       if (document.visibilityState === "visible") {
@@ -298,20 +391,32 @@ export function AppShell() {
       }
     };
 
+    const handlePageShow = () => {
+      applyTabFromUrl();
+      scheduleCacheChecks();
+    };
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", handleSwMessage);
     }
     window.addEventListener("popstate", applyTabFromUrl);
     document.addEventListener("visibilitychange", handleVisibleCheckNav);
     window.addEventListener("focus", handleVisibleCheckNav);
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
       window.removeEventListener("popstate", applyTabFromUrl);
       document.removeEventListener("visibilitychange", handleVisibleCheckNav);
       window.removeEventListener("focus", handleVisibleCheckNav);
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, [navigateToTarget]);
 
@@ -489,7 +594,15 @@ export function AppShell() {
         )}
         {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
         {gameOpen && <BlockBlastModal onClose={() => setGameOpen(false)} />}
-        {quizOpen && <SuneungQuizModal onClose={() => setQuizOpen(false)} />}
+        {quizOpen && (
+          <SuneungQuizModal
+            initialParentTab={quizInitialParentTab}
+            onClose={() => {
+              setQuizOpen(false);
+              setQuizInitialParentTab("english");
+            }}
+          />
+        )}
       </div>
     </div>
   );
