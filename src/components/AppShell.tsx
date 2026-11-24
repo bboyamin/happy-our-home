@@ -56,6 +56,16 @@ export function AppShell() {
   const lastScrollYRef = useRef(0);
   const lastHandledNavTsRef = useRef<number>(0);
   const lastDeepLinkAtRef = useRef<number>(0);
+  const activeTabRef = useRef<AppTab>("home");
+  const pendingSectionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    pendingSectionRef.current = pendingSection;
+  }, [pendingSection]);
 
   // 스크롤 방향에 따라 하단 메뉴 스르륵 숨김/표시 (모달 열림·iOS 바운스 안전 처리)
   useEffect(() => {
@@ -167,20 +177,42 @@ export function AppShell() {
           const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA";
           const isModalOpen = profileEditOpen || settingsOpen || gameOpen || quizOpen;
 
-          const isRecentDeepLink = Date.now() - lastDeepLinkAtRef.current < 8000;
+          const isRecentDeepLink = Date.now() - lastDeepLinkAtRef.current < 10000;
+          const hasUrlDeepLink = Boolean(
+            new URLSearchParams(window.location.search).get("tab")
+          );
+          let hasPendingNavCache = false;
+          if ("caches" in window) {
+            try {
+              const navCache = await caches.open("happy-home-nav-v1");
+              const pendingNavUrl = new URL("/__pending_nav__", window.location.origin).href;
+              const hit =
+                (await navCache.match(pendingNavUrl)) ||
+                (await navCache.match("/__pending_nav__"));
+              hasPendingNavCache = Boolean(hit);
+            } catch {
+              hasPendingNavCache = false;
+            }
+          }
 
           if (
             autoReloadIfSafe &&
             !isTyping &&
             !isModalOpen &&
             !isRecentDeepLink &&
+            !hasUrlDeepLink &&
+            !hasPendingNavCache &&
             !sessionStorage.getItem(reloadedKey)
           ) {
             sessionStorage.setItem(reloadedKey, "1");
-            // 리로드 후에도 현재 보고 있던 탭 유지
+            // 리로드 후에도 항상 최신 보고 있던 탭 유지 (stale closure 방지)
             sessionStorage.setItem(
               "happy_home_restore_nav",
-              JSON.stringify({ tab: activeTab, section: pendingSection || "", ts: Date.now() })
+              JSON.stringify({
+                tab: activeTabRef.current,
+                section: pendingSectionRef.current || "",
+                ts: Date.now(),
+              })
             );
             window.location.reload();
           } else {
@@ -194,13 +226,27 @@ export function AppShell() {
 
     void checkVersion(false);
 
+    let wakeCheckTimer: number | null = null;
+    const scheduleWakeVersionCheck = () => {
+      if (wakeCheckTimer !== null) {
+        window.clearTimeout(wakeCheckTimer);
+      }
+      // 알림 클릭 직후 딥링크 처리(Cache/postMessage/URL)가 먼저 끝나도록 2.5초 유예
+      wakeCheckTimer = window.setTimeout(() => {
+        wakeCheckTimer = null;
+        if (document.visibilityState === "visible") {
+          void checkVersion(true);
+        }
+      }, 2500);
+    };
+
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
-        void checkVersion(true);
+        scheduleWakeVersionCheck();
       }
     };
     const onFocus = () => {
-      void checkVersion(true);
+      scheduleWakeVersionCheck();
     };
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -212,6 +258,9 @@ export function AppShell() {
     window.addEventListener("focus", onFocus);
 
     return () => {
+      if (wakeCheckTimer !== null) {
+        window.clearTimeout(wakeCheckTimer);
+      }
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
@@ -227,6 +276,8 @@ export function AppShell() {
         lastHandledNavTsRef.current = navTs;
       }
       lastDeepLinkAtRef.current = Date.now();
+      activeTabRef.current = tab;
+      pendingSectionRef.current = section || null;
 
       setActiveTab(tab);
       setPendingSection(section || null);
@@ -341,6 +392,7 @@ export function AppShell() {
       window.setTimeout(() => void consumePendingNavFromCache(), 250);
       window.setTimeout(() => void consumePendingNavFromCache(), 600);
       window.setTimeout(() => void consumePendingNavFromCache(), 1200);
+      window.setTimeout(() => void consumePendingNavFromCache(), 2000);
     };
 
     applyRestoreFromSession();

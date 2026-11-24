@@ -1,4 +1,4 @@
-const CACHE_NAME = "happy-our-home-v7";
+const CACHE_NAME = "happy-our-home-v8";
 const NAV_CACHE_NAME = "happy-home-nav-v1";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
 
@@ -119,9 +119,11 @@ self.addEventListener("notificationclick", (event) => {
         clients.find((c) => c.url && c.url.startsWith(self.location.origin)) || clients[0];
 
       if (sameOriginClient) {
+        let focusOk = false;
         try {
           if ("focus" in sameOriginClient) {
             await sameOriginClient.focus();
+            focusOk = true;
           }
         } catch {}
 
@@ -130,7 +132,15 @@ self.addEventListener("notificationclick", (event) => {
           sameOriginClient.postMessage(navPayload);
         } catch {}
 
-        for (const delay of [300, 800]) {
+        // 포커스에 실패했거나 창이 응답하지 못할 때는 URL 직접 이동으로 안전망 확보
+        if (!focusOk && "navigate" in sameOriginClient) {
+          try {
+            await sameOriginClient.navigate(parsedUrl.href);
+            return;
+          } catch {}
+        }
+
+        for (const delay of [300, 800, 1500]) {
           await new Promise((r) => setTimeout(r, delay));
           try {
             sameOriginClient.postMessage(navPayload);
