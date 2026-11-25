@@ -530,13 +530,28 @@ export function AppShell() {
       schedulePendingChecks();
     };
 
+    const consumePendingNavFromCacheOnly = async () => {
+      if (!("caches" in window)) return;
+      try {
+        const navCache = await caches.open("happy-home-nav-v1");
+        const res =
+          (await navCache.match(pendingNavUrl)) || (await navCache.match("/__pending_nav__"));
+        if (!res) return;
+        const data = (await res.json()) as PendingNavPayload;
+        clearAllPendingStores();
+        applyNavPayload(data);
+      } catch {
+        // ignore cache error
+      }
+    };
+
     // iOS에서 알림 배너/알림센터 탭 시 visibilitychange·focus·postMessage가 모두 누락되는 경우 대비:
-    // 화면이 켜져 있는 동안만 초경량 로컬 IndexedDB/Cache를 800ms 간격으로 확인 (네트워크 호출 0, 데이터 없을 시 리렌더 0)
+    // 앱이 화면에 열려 있을 때만(백그라운드/종료 시 완전 정지) 1.5초 간격으로 초경량 Cache 1줄만 확인
     const pollPendingTimer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void consumePendingNavFromStores();
+        void consumePendingNavFromCacheOnly();
       }
-    }, 800);
+    }, 1500);
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", handleSwMessage);
