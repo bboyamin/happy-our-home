@@ -1,21 +1,95 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { Check, CheckCheck, Heart, Lock, Mail, PenLine, Reply, Send, Sparkles, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  CheckCheck,
+  Clock,
+  Heart,
+  Lock,
+  Mail,
+  Palette,
+  PenLine,
+  Reply,
+  Send,
+  X,
+} from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
-import { getCurrentQuestion } from "@/data/dailyQuestions";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
 import BottomSheet from "@/components/BottomSheet";
-import { formatRelativeTime, formatShortDateTime, getNextFridayNightIso, getNextFridayYmd } from "@/lib/dateUtils";
+import {
+  formatRelativeTime,
+  formatShortDateTime,
+  getKstNow,
+  getNextFridayNightIso,
+  getNextFridayYmd,
+  toYmd,
+} from "@/lib/dateUtils";
 import { MemberId, PostcardItem } from "@/types/family";
 
-const PAPER_STYLES: Record<PostcardItem["paperColor"], { bg: string; border: string; label: string }> = {
-  cream: { bg: "bg-[#FFFDF7]", border: "border-[#E6D9C5]", label: "크림" },
-  peach: { bg: "bg-[#FDF2EE]", border: "border-[#F2CFC4]", label: "복숭아" },
-  sage: { bg: "bg-[#F1F7F0]", border: "border-[#C9DEC6]", label: "민트잎" },
-  butter: { bg: "bg-[#FDF8E4]", border: "border-[#EEDCA5]", label: "버터" },
-  sky: { bg: "bg-[#F0F6FC]", border: "border-[#C8DCF0]", label: "하늘" },
+const PAPER_STYLES: Record<
+  PostcardItem["paperColor"],
+  { bg: string; border: string; dot: string; label: string }
+> = {
+  cream: {
+    bg: "bg-[#FFFDF7]",
+    border: "border-[#E6D9C5]",
+    dot: "bg-[#F3E7D3]",
+    label: "크림",
+  },
+  peach: {
+    bg: "bg-[#FDF2EE]",
+    border: "border-[#F2CFC4]",
+    dot: "bg-[#F5C5B6]",
+    label: "복숭아",
+  },
+  sage: {
+    bg: "bg-[#F1F7F0]",
+    border: "border-[#C9DEC6]",
+    dot: "bg-[#C2DFBE]",
+    label: "민트잎",
+  },
+  butter: {
+    bg: "bg-[#FDF8E4]",
+    border: "border-[#EEDCA5]",
+    dot: "bg-[#F3DF9E]",
+    label: "버터",
+  },
+  sky: {
+    bg: "bg-[#F0F6FC]",
+    border: "border-[#C8DCF0]",
+    dot: "bg-[#BDD8F2]",
+    label: "하늘",
+  },
 };
+
+const QUICK_EMOJIS = ["❤️", "🥰", "🙏", "💪", "😂", "✨"];
+
+function getKstYmdFromIso(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(kst.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateDividerLabel(ymd: string): string {
+  if (!ymd) return "";
+  const kstNow = getKstNow();
+  const todayYmd = toYmd(kstNow);
+  if (ymd === todayYmd) return "오늘";
+
+  const yesterday = new Date(kstNow.getTime() - 24 * 60 * 60 * 1000);
+  if (ymd === toYmd(yesterday)) return "어제";
+
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+  const w = weekdays[dt.getUTCDay()];
+  return `${m}월 ${d}일 (${w})`;
+}
 
 interface MailboxTabProps {
   requestedFilter?: { target: MemberId | "all"; ts: number } | null;
@@ -34,24 +108,8 @@ export function MailboxTab({
     addPostcard,
     togglePostcardLike,
     markPostcardsAsRead,
-    answers,
-    saveQuestionAnswer,
-    toggleAnswerHeart,
     showToast,
   } = useFamily();
-
-  const currentQ = getCurrentQuestion();
-  const qAnswers = answers.filter((a) => a.questionKey === currentQ.questionKey);
-  const myAnswer = qAnswers.find((a) => a.memberId === currentMemberId);
-
-  const [answerDraft, setAnswerDraft] = useState(myAnswer?.answer || "");
-  const [editingAnswer, setEditingAnswer] = useState(false);
-
-  // 프로필 전환 또는 질문 교체 시 입력창 상태 초기화
-  useEffect(() => {
-    setAnswerDraft(myAnswer?.answer || "");
-    setEditingAnswer(false);
-  }, [currentMemberId, currentQ.questionKey, myAnswer?.answer]);
 
   const [composeOpen, setComposeOpen] = useState(false);
   const [replyTarget, setReplyTarget] = useState<PostcardItem | null>(null);
@@ -59,10 +117,12 @@ export function MailboxTab({
   const [recipientError, setRecipientError] = useState(false);
   const [paperColor, setPaperColor] = useState<PostcardItem["paperColor"]>("peach");
   const [message, setMessage] = useState("");
+  const [quickText, setQuickText] = useState("");
+  const [sendingQuick, setSendingQuick] = useState(false);
   const [isTimeCapsule, setIsTimeCapsule] = useState(false);
   const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
-  const [visiblePostcardCount, setVisiblePostcardCount] = useState(5);
+  const [visiblePostcardCount, setVisiblePostcardCount] = useState(8);
   const [filterTarget, setFilterTarget] = useState<MemberId | "all">(() => {
     if (typeof window === "undefined" || !currentMemberId) return "all";
     const saved = localStorage.getItem(`happy_home_mailbox_filter_${currentMemberId}`);
@@ -91,12 +151,14 @@ export function MailboxTab({
     } else {
       setFilterTarget("all");
     }
-    setVisiblePostcardCount(5);
+    setVisiblePostcardCount(8);
+    setQuickText("");
   }, [currentMemberId]);
 
   const updateFilterTarget = (next: MemberId | "all") => {
     setFilterTarget(next);
-    setVisiblePostcardCount(5);
+    setVisiblePostcardCount(8);
+    setExpandedReadCardId(null);
     if (typeof window !== "undefined" && currentMemberId) {
       try {
         localStorage.setItem(`happy_home_mailbox_filter_${currentMemberId}`, next);
@@ -110,7 +172,7 @@ export function MailboxTab({
     const target = requestedFilter.target;
     if (target === "all" || target !== currentMemberId) {
       setFilterTarget(target);
-      setVisiblePostcardCount(5);
+      setVisiblePostcardCount(8);
       if (typeof window !== "undefined") {
         try {
           localStorage.setItem(`happy_home_mailbox_filter_${currentMemberId}`, target);
@@ -120,11 +182,15 @@ export function MailboxTab({
     onConsumeRequestedFilter?.();
   }, [requestedFilter, currentMemberId, onConsumeRequestedFilter]);
 
-  const openNewCompose = () => {
+  const openNewCompose = (prefillText?: string) => {
     setReplyTarget(null);
     // 1:1 가족 필터를 보고 있을 때는 해당 가족을 자동 선택, 전체 모드에서는 미선택 유지
     setToId(filterTarget === "all" ? null : filterTarget);
     setRecipientError(false);
+    if (typeof prefillText === "string" && prefillText.trim()) {
+      setMessage(prefillText);
+      setQuickText("");
+    }
     setComposeOpen(true);
   };
 
@@ -143,25 +209,37 @@ export function MailboxTab({
   };
 
   // 나에게 온 엽서, 내가 보낸 엽서, 가족 모두에게 보낸 엽서만 접근 가능
-  const accessiblePostcards = postcards.filter(
-    (card) =>
-      card.toId === "all" ||
-      card.toId === currentMemberId ||
-      card.fromId === currentMemberId
+  const accessiblePostcards = useMemo(
+    () =>
+      postcards.filter(
+        (card) =>
+          card.toId === "all" ||
+          card.toId === currentMemberId ||
+          card.fromId === currentMemberId
+      ),
+    [postcards, currentMemberId]
   );
 
   // 선택된 가족(1:1 비밀 엽서만) 또는 전체 필터 적용
-  const visiblePostcards =
-    filterTarget === "all"
-      ? accessiblePostcards
-      : accessiblePostcards.filter(
-          (card) =>
-            (card.fromId === currentMemberId && card.toId === filterTarget) ||
-            (card.fromId === filterTarget && card.toId === currentMemberId)
-        );
+  const visiblePostcards = useMemo(
+    () =>
+      filterTarget === "all"
+        ? accessiblePostcards
+        : accessiblePostcards.filter(
+            (card) =>
+              (card.fromId === currentMemberId && card.toId === filterTarget) ||
+              (card.fromId === filterTarget && card.toId === currentMemberId)
+          ),
+    [accessiblePostcards, filterTarget, currentMemberId]
+  );
 
-  const shownPostcards = visiblePostcards.slice(0, visiblePostcardCount);
-  const remainingPostcards = Math.max(0, visiblePostcards.length - shownPostcards.length);
+  // 최근 N개를 가져와 채팅방처럼 시간순(오래된 글 위 → 최신 글 아래)으로 표시
+  const latestSlice = useMemo(
+    () => visiblePostcards.slice(0, visiblePostcardCount),
+    [visiblePostcards, visiblePostcardCount]
+  );
+  const chronologicalPostcards = useMemo(() => [...latestSlice].reverse(), [latestSlice]);
+  const remainingPostcards = Math.max(0, visiblePostcards.length - latestSlice.length);
   const otherMembers = members.filter((m) => m.id !== currentMemberId);
 
   const getUnreadPrivateCountFrom = (memberId: MemberId) => {
@@ -177,13 +255,27 @@ export function MailboxTab({
     }).length;
   };
 
+  const getTotalUnreadAll = () => {
+    if (!currentMemberId) return 0;
+    const now = Date.now();
+    return accessiblePostcards.filter((card) => {
+      if (card.fromId === currentMemberId) return false;
+      if (card.toId !== "all" && card.toId !== currentMemberId) return false;
+      const isLockedCapsule =
+        Boolean(card.unlockAt) && new Date(card.unlockAt!).getTime() > now;
+      if (isLockedCapsule) return false;
+      const readBySafe = Array.isArray(card.readBy) ? card.readBy : [];
+      return !readBySafe.includes(currentMemberId);
+    }).length;
+  };
+
   // 우체통에 표시된 엽서 중 내가 받은 미열람 엽서를 자동 읽음 처리 (잠긴 타임캡슐 제외)
   useEffect(() => {
     if (!currentMemberId) return;
     const now = Date.now();
     const toMark: string[] = [];
 
-    for (const card of shownPostcards) {
+    for (const card of latestSlice) {
       if (card.fromId === currentMemberId) continue;
       if (card.toId !== "all" && card.toId !== currentMemberId) continue;
       const isLockedCapsule =
@@ -200,14 +292,7 @@ export function MailboxTab({
     if (toMark.length > 0) {
       void markPostcardsAsRead(toMark);
     }
-  }, [currentMemberId, shownPostcards, markPostcardsAsRead]);
-
-  const handleAnswerSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!answerDraft.trim()) return;
-    await saveQuestionAnswer(currentQ.questionKey, currentQ.questionText, answerDraft);
-    setEditingAnswer(false);
-  };
+  }, [currentMemberId, latestSlice, markPostcardsAsRead]);
 
   const handleSendPostcard = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,192 +323,92 @@ export function MailboxTab({
     setComposeOpen(false);
   };
 
+  const handleQuickSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (filterTarget === "all" || !quickText.trim() || sendingQuick) return;
+    setSendingQuick(true);
+    try {
+      await addPostcard({
+        toId: filterTarget,
+        paperColor,
+        message: quickText.trim(),
+        unlockAt: null,
+      });
+      setQuickText("");
+    } finally {
+      setSendingQuick(false);
+    }
+  };
+
   const nowMs = Date.now();
+  const activePartner = filterTarget === "all" ? null : getMember(filterTarget);
+  const totalUnread = getTotalUnreadAll();
 
   return (
-    <div className="space-y-5">
-      {/* 1. 4인방 오늘의 질문 */}
-      <section className="doodle-card washi-tape washi-tape-sage p-5 pt-6 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-[#DCECD9] text-[#35633C]">
-            <Sparkles className="w-3.5 h-3.5" />
-            우리 가족 오늘의 질문
-          </span>
-          <span className="text-[11px] text-[#8F7C68]">
-            {qAnswers.length} / 4명 참여
-          </span>
-        </div>
-
-        <h2 className="text-[16px] font-bold text-[#4A3B2C] leading-snug">
-          Q. {currentQ.questionText}
-        </h2>
-
-        {/* 내 답변 입력 또는 수정 */}
-        {!myAnswer || editingAnswer ? (
-          <div className="space-y-3">
-            <form onSubmit={handleAnswerSubmit} className="space-y-2">
-              <textarea
-                value={answerDraft}
-                onChange={(e) => setAnswerDraft(e.target.value)}
-                rows={2}
-                placeholder="짧아도 좋아요! 내 생각을 적으면 가족들의 답이 열려요 ✏️"
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-[#FAF6F0] border border-[#E2D4C0] text-sm text-[#4A3B2C] focus:outline-none focus:border-[#7EA882] resize-none"
-              />
-              <div className="flex justify-end gap-2">
-                {editingAnswer && (
-                  <button
-                    type="button"
-                    onClick={() => setEditingAnswer(false)}
-                    className="px-3 py-1.5 rounded-full text-xs text-[#7C6A58]"
-                  >
-                    취소
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-full bg-[#5B8C64] text-white text-xs font-bold inline-flex items-center gap-1 active:scale-95"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  답변 남기기
-                </button>
-              </div>
-            </form>
-
-            {/* 잠금 미리보기: 아직 내가 답을 쓰기 전에도 누가 답했는지 보여줌 */}
-            {!myAnswer && (
-              <div className="space-y-2 pt-1">
-                {members
-                  .filter((m) => m.id !== currentMemberId)
-                  .map((m) => {
-                    const ans = qAnswers.find((a) => a.memberId === m.id);
-                    return (
-                      <div
-                        key={m.id}
-                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl border ${
-                          ans
-                            ? "bg-[#F4F8F2] border-[#CDE0C8]"
-                            : "bg-[#FAF6F0]/60 border-dashed border-[#E2D4C0]"
-                        }`}
-                      >
-                        <AnimalAvatar animalType={m.animalType} avatarUrl={m.avatarUrl} size={30} />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#4A3B2C]">{m.name}</span>
-                            {ans ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#DCECD9] text-[#35633C]">
-                                <Lock className="w-2.5 h-2.5" />
-                                답변 완료
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-[#A69583]">대기 중</span>
-                            )}
-                          </div>
-                          {ans ? (
-                            <p className="text-xs text-[#6B806C] mt-0.5">
-                              🔒 내 답을 남기면 {m.name}의 답이 열려요!
-                            </p>
-                          ) : (
-                            <p className="text-[11px] text-[#A69583] mt-0.5">
-                              아직 답변 기다리는 중...
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
+    <div id="section-postcards" className="space-y-3.5 scroll-mt-28">
+      {/* 1. 귀여운 상단 우체통 헤더 + 가족 대화방 선택 바 */}
+      <section className="rounded-[24px] bg-[#FFFDF9] border border-[#EAE0D0] p-3.5 shadow-xs space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-2xl bg-[#FDECE7] border border-[#F5CFC4] flex items-center justify-center shrink-0">
+              <Mail className="w-4.5 h-4.5 text-[#D96B59]" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-bold text-[15px] text-[#4A3B2C] truncate leading-tight">
+                {activePartner ? `${activePartner.name}님과 1:1 쪽지방` : "우리집 비밀 우체통"}
+              </h2>
+              <p className="text-[11px] text-[#8F7C68] truncate mt-0.5">
+                {activePartner
+                  ? `🔒 둘만 볼 수 있는 비밀 쪽지 ${visiblePostcards.length}개`
+                  : "가족에게 따뜻한 쪽지나 타임캡슐을 보내보세요 💌"}
+              </p>
+            </div>
           </div>
-        ) : (
-          <div className="space-y-2.5">
-            {members.map((m) => {
-              const ans = qAnswers.find((a) => a.memberId === m.id);
-              const isMe = m.id === currentMemberId;
-              const liked = ans && currentMemberId ? ans.hearts.includes(currentMemberId) : false;
 
-              return (
-                <div
-                  key={m.id}
-                  className={`flex items-start gap-2.5 p-3 rounded-2xl border ${
-                    ans ? "bg-[#FAF6EE] border-[#EAE0D0]" : "bg-[#FAF6F0]/60 border-dashed border-[#E2D4C0]"
-                  }`}
-                >
-                  <AnimalAvatar animalType={m.animalType} avatarUrl={m.avatarUrl} size={34} />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#4A3B2C]">{m.name}</span>
-                      {isMe && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAnswerDraft(ans?.answer || "");
-                            setEditingAnswer(true);
-                          }}
-                          className="text-[11px] text-[#8F7C68] underline"
-                        >
-                          수정
-                        </button>
-                      )}
-                    </div>
-                    {ans ? (
-                      <div className="mt-1 flex items-end justify-between gap-2">
-                        <p className="text-[13.5px] text-[#4A3B2C] leading-relaxed">{ans.answer}</p>
-                        <button
-                          type="button"
-                          onClick={() => toggleAnswerHeart(ans.id)}
-                          className={`shrink-0 inline-flex items-center gap-0.5 text-[11px] px-2 py-0.5 rounded-full border ${
-                            liked
-                              ? "bg-[#FCE5E3] border-[#F0B4AC] text-[#C95B4A]"
-                              : "bg-white border-[#E5D9C8] text-[#9A8875]"
-                          }`}
-                        >
-                          <Heart className={`w-3 h-3 ${liked ? "fill-current" : ""}`} />
-                          {ans.hearts.length > 0 && ans.hearts.length}
-                        </button>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-[#A69583] mt-1">아직 답변 기다리는 중...</p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 2. 따뜻한 가족 우체통 (엽서 & 금요일 밤 타임캡슐) */}
-      <section id="section-postcards" className="space-y-3 scroll-mt-28">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Mail className="w-4 h-4 text-[#D97B66] shrink-0" />
-            <h2 className="font-bold text-sm text-[#4A3B2C] truncate">우리집 우체통</h2>
-          </div>
           <button
             type="button"
-            onClick={openNewCompose}
-            className="px-3.5 py-1.5 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap active:scale-95"
+            onClick={() => openNewCompose()}
+            className="px-3.5 py-2 rounded-full bg-[#D97B66] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs shrink-0 whitespace-nowrap active:scale-95 transition-transform"
           >
             <PenLine className="w-3.5 h-3.5" />
-            엽서 쓰기
+            쪽지 쓰기
           </button>
         </div>
 
-        {/* 1:1 가족 사진 필터 바 (전체 / 엄마·태윤·서우 등 1:1 비밀 엽서 모아보기) */}
-        <div className="flex items-center gap-1.5 px-0.5 overflow-x-auto no-scrollbar py-0.5">
+        {/* 4인 가족 동글동글 아바타 대화방 선택기 */}
+        <div className="grid grid-cols-4 gap-2 pt-1 border-t border-dashed border-[#EFE5D8]">
+          {/* 전체 방 */}
           <button
             type="button"
             onClick={() => updateFilterTarget("all")}
-            className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 ${
-              filterTarget === "all"
-                ? "bg-[#4A3B2C] text-[#FFFDF9] border-[#4A3B2C] shadow-xs"
-                : "bg-[#FFFDF9] text-[#6E5C49] border-[#E5D9C8]"
-            }`}
+            className="flex flex-col items-center gap-1.5 py-1 rounded-2xl active:scale-95 transition-transform"
           >
-            <span>🏡</span>
-            <span>전체</span>
+            <div
+              className={`relative w-11 h-11 rounded-full flex items-center justify-center text-lg transition-all ${
+                filterTarget === "all"
+                  ? "bg-[#4A3B2C] text-white ring-2 ring-[#D97B66] ring-offset-2 ring-offset-[#FFFDF9] shadow-xs"
+                  : "bg-[#F6EFE4] text-[#6E5C49] border border-[#E5D9C8]"
+              }`}
+            >
+              <span>🏡</span>
+              {totalUnread > 0 && (
+                <span className="no-scale absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-[#D96B59] text-white text-[9.5px] font-extrabold leading-none ring-2 ring-[#FFFDF9]">
+                  {totalUnread}
+                </span>
+              )}
+            </div>
+            <span
+              className={`text-[11.5px] leading-none truncate max-w-full ${
+                filterTarget === "all"
+                  ? "font-extrabold text-[#C95B4A]"
+                  : "font-semibold text-[#6E5C49]"
+              }`}
+            >
+              전체
+            </span>
           </button>
 
+          {/* 가족 1:1 대화방 */}
           {otherMembers.map((m) => {
             const active = filterTarget === m.id;
             const unreadCount = getUnreadPrivateCountFrom(m.id);
@@ -431,100 +416,121 @@ export function MailboxTab({
               <button
                 key={m.id}
                 type="button"
-                onClick={() => updateFilterTarget(filterTarget === m.id ? "all" : m.id)}
-                className={`relative shrink-0 inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs font-bold border transition-all active:scale-95 ${
-                  active
-                    ? "bg-[#FDF1EE] text-[#A84E3E] border-[#D97B66] ring-1 ring-[#D97B66] shadow-xs"
-                    : "bg-[#FFFDF9] text-[#5C4B3B] border-[#E5D9C8]"
-                }`}
+                onClick={() => updateFilterTarget(active ? "all" : m.id)}
+                className="flex flex-col items-center gap-1.5 py-1 rounded-2xl active:scale-95 transition-transform"
               >
-                <AnimalAvatar
-                  animalType={m.animalType}
-                  avatarUrl={m.avatarUrl}
-                  size={24}
-                />
-                <span className="whitespace-nowrap">{m.name}</span>
-                {unreadCount > 0 && (
-                  <span className="no-scale inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[#D96B59] text-white text-[9.5px] font-extrabold leading-none">
-                    {unreadCount}
-                  </span>
-                )}
+                <div
+                  className={`relative rounded-full transition-all ${
+                    active
+                      ? "ring-2 ring-[#D97B66] ring-offset-2 ring-offset-[#FFFDF9] shadow-xs"
+                      : "opacity-90"
+                  }`}
+                >
+                  <AnimalAvatar
+                    animalType={m.animalType}
+                    avatarUrl={m.avatarUrl}
+                    size={44}
+                  />
+                  {unreadCount > 0 && (
+                    <span className="no-scale absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full bg-[#D96B59] text-white text-[9.5px] font-extrabold leading-none ring-2 ring-[#FFFDF9]">
+                      {unreadCount}
+                    </span>
+                  )}
+                </div>
+                <span
+                  className={`text-[11.5px] leading-none truncate max-w-full ${
+                    active ? "font-extrabold text-[#C95B4A]" : "font-semibold text-[#6E5C49]"
+                  }`}
+                >
+                  {m.name}
+                </span>
               </button>
             );
           })}
         </div>
+      </section>
 
-        {/* 1:1 필터 활성 안내 배너 */}
-        {filterTarget !== "all" && (
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FDF5F3] border border-[#F2CFC6] text-[11px] text-[#8A4437]">
-            <span className="font-bold truncate">
-              🔒 {getMember(filterTarget).name}님과 주고받은 1:1 비밀 엽서 ({visiblePostcards.length}개)
-            </span>
-            <button
-              type="button"
-              onClick={() => updateFilterTarget("all")}
-              className="shrink-0 whitespace-nowrap font-bold underline underline-offset-2 text-[#B85746]"
-            >
-              전체 보기
-            </button>
-          </div>
-        )}
+      {/* 2. 아기자기한 채팅방 본문 캔버스 */}
+      <section className="rounded-[26px] bg-[#FAF4E8]/90 border border-[#E7DCCB] shadow-xs overflow-hidden">
+        {/* 채팅 메시지 영역 */}
+        <div className="p-3.5 sm:p-4 space-y-3 min-h-[260px]">
+          {remainingPostcards > 0 && (
+            <div className="flex justify-center pb-1">
+              <button
+                type="button"
+                onClick={() => setVisiblePostcardCount((c) => c + 8)}
+                className="px-4 py-1.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[11.5px] font-bold text-[#6E5C49] shadow-2xs active:scale-95 transition-transform"
+              >
+                이전 쪽지 더 보기 ({remainingPostcards}개) 💌
+              </button>
+            </div>
+          )}
 
-        <div className="space-y-3">
           {visiblePostcards.length === 0 ? (
-            <div className="doodle-card-dashed p-6 text-center space-y-2">
-              {filterTarget !== "all" ? (
+            <div className="py-10 px-4 text-center space-y-2.5">
+              <div className="w-14 h-14 mx-auto rounded-full bg-[#FFFDF9] border border-[#EAE0D0] flex items-center justify-center text-2xl shadow-2xs">
+                💌
+              </div>
+              {activePartner ? (
                 <>
-                  <p className="text-sm font-bold text-[#5C4B3B]">
-                    아직 {getMember(filterTarget).name}님과 주고받은 1:1 엽서가 없어요 💌
+                  <p className="text-sm font-bold text-[#4A3B2C]">
+                    {activePartner.name}님과 첫 비밀 쪽지를 시작해 볼까요?
                   </p>
-                  <button
-                    type="button"
-                    onClick={openNewCompose}
-                    className="mt-1 px-4 py-2 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold active:scale-95"
-                  >
-                    {getMember(filterTarget).name}님에게 첫 비밀 엽서 쓰기
-                  </button>
+                  <p className="text-xs text-[#8F7C68]">
+                    아래 입력창에 바로 짧은 인사를 남겨보세요!
+                  </p>
                 </>
               ) : (
                 <>
-                  <p className="text-sm font-bold text-[#5C4B3B]">아직 도착한 엽서가 없어요 💌</p>
-                  <p className="text-xs text-[#9A8875]">
-                    가족 모두에게, 또는 한 사람에게 비밀 엽서를 보내보세요!
+                  <p className="text-sm font-bold text-[#4A3B2C]">아직 도착한 쪽지가 없어요</p>
+                  <p className="text-xs text-[#8F7C68]">
+                    가족 모두에게, 또는 한 사람에게 따뜻한 비밀 쪽지를 보내보세요!
                   </p>
                 </>
               )}
             </div>
           ) : (
-            <>
-              {shownPostcards.map((card) => {
-                const sender = getMember(card.fromId);
-                const isMine = card.fromId === currentMemberId;
-                const isPrivate = card.toId !== "all";
-                const receiverName =
-                  card.toId === "all" ? "가족 모두" : getMember(card.toId).name;
-                const style = PAPER_STYLES[card.paperColor] || PAPER_STYLES.cream;
-                const isFutureCapsule =
-                  Boolean(card.unlockAt) && new Date(card.unlockAt!).getTime() > nowMs;
-                const isLocked = isFutureCapsule && !isMine;
-                const liked = currentMemberId ? card.likes.includes(currentMemberId) : false;
+            chronologicalPostcards.map((card, index) => {
+              const sender = getMember(card.fromId);
+              const isMine = card.fromId === currentMemberId;
+              const isPrivate = card.toId !== "all";
+              const receiverName =
+                card.toId === "all" ? "가족 모두" : getMember(card.toId).name;
+              const style = PAPER_STYLES[card.paperColor] || PAPER_STYLES.cream;
+              const isFutureCapsule =
+                Boolean(card.unlockAt) && new Date(card.unlockAt!).getTime() > nowMs;
+              const isLocked = isFutureCapsule && !isMine;
 
-                // 읽음 확인 계산 (보낸 사람·받는 사람 모두 확인 가능, 잠긴 타임캡슐은 제외)
-                const allMemberIds: MemberId[] = ["dad", "mom", "son", "daughter"];
-                const expectedRecipients: MemberId[] =
-                  card.toId === "all"
-                    ? allMemberIds.filter((id) => id !== card.fromId)
-                    : [card.toId];
-                const readBySafe = Array.isArray(card.readBy) ? card.readBy : [];
-                const readers = expectedRecipients.filter((id) => readBySafe.includes(id));
-                const unreadMembers = expectedRecipients.filter((id) => !readBySafe.includes(id));
-                const unreadCount = unreadMembers.length;
-                const showReadReceipt = !isFutureCapsule;
-                const isReadDetailOpen = expandedReadCardId === card.id;
+              // 날짜 구분선 계산
+              const cardYmd = getKstYmdFromIso(card.createdAt);
+              const prevYmd =
+                index > 0 ? getKstYmdFromIso(chronologicalPostcards[index - 1].createdAt) : "";
+              const showDateDivider = cardYmd && cardYmd !== prevYmd;
 
-                return (
+              // 읽음 확인 계산 (보낸 사람·받는 사람 모두 확인 가능, 잠긴 타임캡슐은 제외)
+              const allMemberIds: MemberId[] = ["dad", "mom", "son", "daughter"];
+              const expectedRecipients: MemberId[] =
+                card.toId === "all"
+                  ? allMemberIds.filter((id) => id !== card.fromId)
+                  : [card.toId];
+              const readBySafe = Array.isArray(card.readBy) ? card.readBy : [];
+              const readers = expectedRecipients.filter((id) => readBySafe.includes(id));
+              const unreadMembers = expectedRecipients.filter((id) => !readBySafe.includes(id));
+              const unreadCount = unreadMembers.length;
+              const showReadReceipt = !isFutureCapsule;
+              const isReadDetailOpen = expandedReadCardId === card.id;
+
+              return (
+                <React.Fragment key={card.id}>
+                  {showDateDivider && (
+                    <div className="flex items-center justify-center py-1">
+                      <span className="px-3 py-0.5 rounded-full bg-[#EFE6D7] text-[#7D6B58] text-[10.5px] font-bold">
+                        {formatDateDividerLabel(cardYmd)}
+                      </span>
+                    </div>
+                  )}
+
                   <article
-                    key={card.id}
                     className={`flex items-start gap-2 ${isMine ? "justify-end" : "justify-start"}`}
                   >
                     {!isMine && (
@@ -532,7 +538,7 @@ export function MailboxTab({
                         <AnimalAvatar
                           animalType={sender.animalType}
                           avatarUrl={sender.avatarUrl}
-                          size={32}
+                          size={34}
                         />
                       </div>
                     )}
@@ -542,7 +548,7 @@ export function MailboxTab({
                         isMine ? "items-end" : "items-start"
                       }`}
                     >
-                      {/* 간결한 발신/수신 라벨 */}
+                      {/* 발신/수신 & 비밀·타임캡슐 뱃지 */}
                       <div
                         className={`flex items-center gap-1.5 px-1 mb-1 flex-wrap ${
                           isMine ? "justify-end" : "justify-start"
@@ -552,43 +558,48 @@ export function MailboxTab({
                           {isMine ? `To. ${receiverName}` : sender.name}
                         </span>
                         {isPrivate ? (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#FAF2E8] border border-[#E6D6C2] text-[#8C6447]">
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFF6EC] border border-[#EBD5BC] text-[#8F603E]">
                             🔒 비밀
                           </span>
                         ) : (
                           !isMine && (
-                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#F2F6F0] border border-[#D4E3CF] text-[#4E7554]">
-                              모두에게
+                            <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#EFF7EE] border border-[#CCE2C8] text-[#45724B]">
+                              🏡 모두에게
                             </span>
                           )
                         )}
                         {card.unlockAt && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#8F6540]">
-                            <Lock className="w-2.5 h-2.5" />
+                          <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[#8F6540]">
+                            <Clock className="w-2.5 h-2.5" />
                             타임캡슐
                           </span>
                         )}
                       </div>
 
-                      {/* 컴팩트 엽서 말풍선 */}
+                      {/* 귀여운 파스텔 말풍선 */}
                       <div
-                        className={`px-3.5 py-2.5 border-[1.5px] shadow-xs ${style.bg} ${style.border} ${
+                        className={`px-3.5 py-2.5 border-[1.5px] shadow-2xs ${
+                          isLocked
+                            ? "bg-[#FFF9EE] border-dashed border-[#DFC496]"
+                            : `${style.bg} ${style.border}`
+                        } ${
                           isMine
-                            ? "rounded-[18px] rounded-tr-[5px]"
-                            : "rounded-[18px] rounded-tl-[5px]"
+                            ? "rounded-[20px] rounded-tr-[6px]"
+                            : "rounded-[20px] rounded-tl-[6px]"
                         }`}
                       >
                         {isLocked ? (
-                          <div className="py-2 px-1 text-center space-y-1">
-                            <p className="font-hand text-[15px] font-bold text-[#5C4B3B]">
-                              💌 타임캡슐 봉투가 잠겨 있어요
+                          <div className="py-1.5 px-1 text-center space-y-1">
+                            <p className="inline-flex items-center gap-1 font-hand text-[15px] font-bold text-[#6B4E2E]">
+                              <Lock className="w-3.5 h-3.5 text-[#B5823B]" />
+                              타임캡슐 봉투가 잠겨 있어요
                             </p>
                             <p className="text-[11px] text-[#8F7C68]">
-                              {formatShortDateTime(card.unlockAt!)} 개봉
+                              {formatShortDateTime(card.unlockAt!)}에 열려요 ✨
                             </p>
                           </div>
                         ) : (
-                          <p className="text-sm leading-[1.6] text-[#4A3B2C] whitespace-pre-wrap break-words">
+                          <p className="text-[14px] leading-[1.6] text-[#4A3B2C] whitespace-pre-wrap break-words">
                             {card.message}
                           </p>
                         )}
@@ -599,17 +610,16 @@ export function MailboxTab({
                         )}
                       </div>
 
-                      {/* 시간 & 읽음 확인 & 미니 공감/답장 버튼 */}
+                      {/* 시간 & 읽음 확인 & 공감/답장 버튼 */}
                       <div
                         className={`mt-1 px-1 flex items-center gap-1.5 flex-wrap ${
                           isMine ? "flex-row-reverse" : "flex-row"
                         }`}
                       >
-                        <span className="text-[10px] text-[#A69583]">
+                        <span className="text-[10px] text-[#9E8C79]">
                           {formatRelativeTime(card.createdAt)}
                         </span>
 
-                        {/* 카톡 스타일 읽음 표시 + 읽은 가족 미니 아바타 */}
                         {showReadReceipt && (
                           <button
                             type="button"
@@ -695,6 +705,7 @@ export function MailboxTab({
                             <span>공감</span>
                           )}
                         </button>
+
                         {!isMine && !isLocked && (
                           <button
                             type="button"
@@ -707,7 +718,7 @@ export function MailboxTab({
                         )}
                       </div>
 
-                      {/* 읽음 칩 클릭 시 상세 확인 (누가 읽고 누가 안 읽었는지) */}
+                      {/* 읽음 칩 클릭 시 상세 확인 */}
                       {showReadReceipt && isReadDetailOpen && (
                         <div
                           className={`mt-1 px-2.5 py-1.5 rounded-xl bg-[#FFFDF9] border border-[#E6D9C5] text-[10.5px] text-[#6B5B4B] shadow-2xs space-y-0.5 ${
@@ -729,18 +740,74 @@ export function MailboxTab({
                       )}
                     </div>
                   </article>
-                );
-              })}
-              {remainingPostcards > 0 && (
+                </React.Fragment>
+              );
+            })
+          )}
+        </div>
+
+        {/* 채팅방 하단 빠른 입력 바 */}
+        <div className="bg-[#FFFDF9] border-t border-[#EAE0D0] p-2.5 sm:p-3 space-y-2">
+          {activePartner ? (
+            <>
+              {/* 귀여운 빠른 이모티콘 칩 */}
+              <div className="flex items-center justify-between gap-1.5 px-0.5">
+                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                  {QUICK_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => setQuickText((prev) => `${prev}${emoji}`)}
+                      className="w-7 h-7 rounded-full bg-[#FAF4E8] hover:bg-[#F3E8D5] border border-[#EAE0D0] text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
+                      aria-label={`${emoji} 추가`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  onClick={() => setVisiblePostcardCount((c) => c + 5)}
-                  className="w-full py-2.5 rounded-2xl bg-[#FFFDF9] border border-[#E5D9C8] text-xs font-bold text-[#5C4B3B] active:scale-[0.99]"
+                  onClick={() => openNewCompose(quickText)}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF4E8] border border-[#E5D9C8] text-[10.5px] font-bold text-[#7C6A58] active:scale-95"
+                  title="엽서 색상·타임캡슐 설정해서 쓰기"
                 >
-                  이전 엽서 더 보기 ({remainingPostcards}개 남음) 💌
+                  <Palette className="w-3 h-3 text-[#D97B66]" />
+                  <span>꾸미기·캡슐</span>
                 </button>
-              )}
+              </div>
+
+              {/* 1:1 바로 보내기 입력 폼 */}
+              <form onSubmit={handleQuickSend} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={quickText}
+                  onChange={(e) => setQuickText(e.target.value)}
+                  placeholder={`${activePartner.name}님에게 바로 쪽지 보내기...`}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full bg-[#FAF5EC] border border-[#E5D9C8] text-[13.5px] text-[#4A3B2C] placeholder:text-[#A69583] focus:outline-none focus:border-[#D97B66]"
+                />
+                <button
+                  type="submit"
+                  disabled={!quickText.trim() || sendingQuick}
+                  className="w-10 h-10 rounded-full bg-[#D97B66] disabled:bg-[#E2D4C0] text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all"
+                  aria-label="쪽지 보내기"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
             </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openNewCompose()}
+              className="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-full bg-[#FAF5EC] border border-[#E5D9C8] text-left active:scale-[0.99] transition-transform"
+            >
+              <span className="text-[13px] text-[#8F7C68] truncate">
+                💌 누구에게 따뜻한 쪽지를 보낼까요?
+              </span>
+              <span className="shrink-0 px-3 py-1 rounded-full bg-[#D97B66] text-white text-[11px] font-bold">
+                쓰기
+              </span>
+            </button>
           )}
         </div>
       </section>
@@ -755,7 +822,7 @@ export function MailboxTab({
               <h3 className="font-bold text-base text-[#4A3B2C]">
                 {replyTarget
                   ? `${getMember(replyTarget.fromId).name}에게 답장 쓰기 💌`
-                  : "따뜻한 엽서 쓰기 💌"}
+                  : "따뜻한 쪽지 쓰기 💌"}
               </h3>
               <button
                 type="button"
@@ -775,7 +842,7 @@ export function MailboxTab({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6E5C49]">
                     <Reply className="w-3 h-3" />
-                    {getMember(replyTarget.fromId).name}의 엽서에 답장
+                    {getMember(replyTarget.fromId).name}의 쪽지에 답장
                   </span>
                   <button
                     type="button"
@@ -826,13 +893,18 @@ export function MailboxTab({
                         setToId(m.id);
                         setRecipientError(false);
                       }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
+                      className={`inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full text-xs font-bold border ${
                         toId === m.id
-                          ? "bg-[#4A3B2C] text-white border-[#4A3B2C]"
+                          ? "bg-[#D97B66] text-white border-[#D97B66]"
                           : "bg-[#FAF6F0] text-[#5C4B3B] border-[#E2D4C0]"
                       }`}
                     >
-                      {m.name}
+                      <AnimalAvatar
+                        animalType={m.animalType}
+                        avatarUrl={m.avatarUrl}
+                        size={20}
+                      />
+                      <span>{m.name}</span>
                     </button>
                   ))}
               </div>
@@ -846,25 +918,26 @@ export function MailboxTab({
                     ? "👆 보낼 가족(또는 가족 모두)을 먼저 골라주세요"
                     : toId === "all"
                     ? "🏡 가족 4명 모두의 우체통에 공개돼요"
-                    : `🔒 나와 ${getMember(toId).name}, 둘만 볼 수 있는 비밀 엽서예요`}
+                    : `🔒 나와 ${getMember(toId).name}, 둘만 볼 수 있는 비밀 쪽지예요`}
                 </p>
               )}
             </div>
 
             {/* 편지지 색 */}
             <div>
-              <label className="block text-xs font-bold text-[#7C6A58] mb-1.5">엽서 색상</label>
-              <div className="flex gap-2">
+              <label className="block text-xs font-bold text-[#7C6A58] mb-1.5">말풍선 색상</label>
+              <div className="flex gap-1.5">
                 {(Object.keys(PAPER_STYLES) as PostcardItem["paperColor"][]).map((col) => (
                   <button
                     key={col}
                     type="button"
                     onClick={() => setPaperColor(col)}
-                    className={`flex-1 py-1.5 rounded-xl text-xs border-2 ${PAPER_STYLES[col].bg} ${
+                    className={`flex-1 py-1.5 rounded-xl text-xs border-2 inline-flex flex-col items-center gap-1 ${PAPER_STYLES[col].bg} ${
                       paperColor === col ? "border-[#4A3B2C] font-bold" : PAPER_STYLES[col].border
                     }`}
                   >
-                    {PAPER_STYLES[col].label}
+                    <span className={`w-3 h-3 rounded-full ${PAPER_STYLES[col].dot} border border-black/5`} />
+                    <span>{PAPER_STYLES[col].label}</span>
                   </button>
                 ))}
               </div>
@@ -896,7 +969,7 @@ export function MailboxTab({
                   type="checkbox"
                   checked={isTimeCapsule}
                   onChange={(e) => setIsTimeCapsule(e.target.checked)}
-                  className="w-4 h-4 accent-[#4A3B2C]"
+                  className="w-4 h-4 accent-[#D97B66]"
                 />
               </label>
 
@@ -938,7 +1011,7 @@ export function MailboxTab({
 
             <button
               type="submit"
-              className="w-full py-3 rounded-2xl bg-[#4A3B2C] text-[#FFFDF9] font-bold text-sm active:scale-[0.98]"
+              className="w-full py-3 rounded-2xl bg-[#D97B66] text-white font-bold text-sm shadow-xs active:scale-[0.98]"
             >
               {replyTarget ? "답장 보내기 💌" : "우체통에 넣기 💌"}
             </button>

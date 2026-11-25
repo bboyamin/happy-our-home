@@ -78,16 +78,6 @@ export interface PostcardItem {
   createdAt: string;
 }
 
-export interface QuestionAnswer {
-  id: string;
-  questionKey: string;
-  questionText: string;
-  memberId: MemberId;
-  answer: string;
-  hearts: MemberId[];
-  createdAt: string;
-}
-
 export interface WeekendWish {
   id: string;
   memberId: MemberId;

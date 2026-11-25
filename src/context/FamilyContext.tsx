@@ -11,7 +11,6 @@ import {
   PackingItem,
   PokeItem,
   PostcardItem,
-  QuestionAnswer,
   QuizHistoryEntry,
   QuizStats,
   SpecialDday,
@@ -219,7 +218,6 @@ interface LocalBundle {
   members: FamilyMember[];
   pokes: PokeItem[];
   postcards: PostcardItem[];
-  answers: QuestionAnswer[];
   wishes: WeekendWish[];
   packing: PackingItem[];
   coupons: FamilyCoupon[];
@@ -303,10 +301,6 @@ interface FamilyContextValue {
   togglePostcardLike: (id: string) => Promise<void>;
   markPostcardsAsRead: (ids: string[]) => Promise<void>;
 
-  answers: QuestionAnswer[];
-  saveQuestionAnswer: (questionKey: string, questionText: string, answer: string) => Promise<void>;
-  toggleAnswerHeart: (id: string) => Promise<void>;
-
   wishes: WeekendWish[];
   addWish: (foodName: string, category: WeekendWish["category"], note?: string) => Promise<void>;
   toggleWishAccept: (id: string) => Promise<void>;
@@ -351,7 +345,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const [members, setMembers] = useState<FamilyMember[]>(DEFAULT_MEMBERS);
   const [pokes, setPokes] = useState<PokeItem[]>([]);
   const [postcards, setPostcards] = useState<PostcardItem[]>(SEED_POSTCARDS);
-  const [answers, setAnswers] = useState<QuestionAnswer[]>([]);
   const [wishes, setWishes] = useState<WeekendWish[]>(SEED_WISHES);
   const [packing, setPacking] = useState<PackingItem[]>(SEED_PACKING);
   const [coupons, setCoupons] = useState<FamilyCoupon[]>(SEED_COUPONS);
@@ -388,7 +381,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       memRes,
       pokeRes,
       pcRes,
-      ansRes,
       wishRes,
       packRes,
       cpRes,
@@ -400,7 +392,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       sb.from("family_members").select("*"),
       sb.from("pokes").select("*").order("created_at", { ascending: false }).limit(20),
       sb.from("postcards").select("*").order("created_at", { ascending: false }).limit(50),
-      sb.from("question_answers").select("*").order("created_at", { ascending: true }),
       sb.from("weekend_wishes").select("*").order("created_at", { ascending: false }),
       sb.from("packing_items").select("*").order("created_at", { ascending: false }),
       sb.from("family_coupons").select("*").order("created_at", { ascending: false }),
@@ -458,20 +449,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           likes: Array.isArray(p.likes) ? p.likes : [],
           readBy: Array.isArray(p.read_by) ? p.read_by : [],
           createdAt: p.created_at,
-        }))
-      );
-    }
-
-    if (ansRes.data) {
-      setAnswers(
-        ansRes.data.map((a) => ({
-          id: a.id,
-          questionKey: a.question_key,
-          questionText: a.question_text,
-          memberId: a.member_id,
-          answer: a.answer,
-          hearts: a.hearts || [],
-          createdAt: a.created_at,
         }))
       );
     }
@@ -673,7 +650,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
               }))
             );
           }
-          if (parsed.answers) setAnswers(parsed.answers);
           if (parsed.wishes) setWishes(parsed.wishes);
           if (parsed.packing) setPacking(parsed.packing);
           if (parsed.coupons) setCoupons(parsed.coupons);
@@ -698,7 +674,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       members,
       pokes,
       postcards,
-      answers,
       wishes,
       packing,
       coupons,
@@ -711,7 +686,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     members,
     pokes,
     postcards,
-    answers,
     wishes,
     packing,
     coupons,
@@ -1222,102 +1196,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     [currentMemberId]
   );
 
-  const saveQuestionAnswer = useCallback(
-    async (questionKey: string, questionText: string, answer: string) => {
-      if (!currentMemberId || !answer.trim()) return;
-      const trimmed = answer.trim();
-      const nowIso = new Date().toISOString();
-      const existing = answers.find(
-        (a) => a.questionKey === questionKey && a.memberId === currentMemberId
-      );
-      const itemId = existing?.id || makeUid();
-
-      setAnswers((prev) => {
-        const idx = prev.findIndex(
-          (a) => a.questionKey === questionKey && a.memberId === currentMemberId
-        );
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = { ...copy[idx], answer: trimmed };
-          return copy;
-        }
-        return [
-          ...prev,
-          {
-            id: itemId,
-            questionKey,
-            questionText,
-            memberId: currentMemberId,
-            answer: trimmed,
-            hearts: [],
-            createdAt: nowIso,
-          },
-        ];
-      });
-
-      const sb = getSupabaseClient();
-      if (sb) {
-        await sb.from("question_answers").upsert(
-          {
-            id: itemId,
-            question_key: questionKey,
-            question_text: questionText,
-            member_id: currentMemberId,
-            answer: trimmed,
-          },
-          { onConflict: "question_key,member_id" }
-        );
-        void loadFromSupabase();
-      }
-      const sender = getMember(currentMemberId);
-      showToast("오늘의 질문에 답했어요 ✏️");
-      void sendFamilyPush({
-        title: `✏️ ${sender.name}님의 오늘의 질문 답변`,
-        message: `"${clipText(trimmed, 80)}"`,
-        excludeMemberId: currentMemberId,
-        url: "/?tab=mailbox",
-      });
-    },
-    [answers, currentMemberId, getMember, loadFromSupabase, showToast]
-  );
-
-  const toggleAnswerHeart = useCallback(
-    async (id: string) => {
-      if (!currentMemberId) return;
-      const target = answers.find((a) => a.id === id);
-      if (!target) return;
-
-      const exists = target.hearts.includes(currentMemberId);
-      const optimisticHearts: MemberId[] = exists
-        ? target.hearts.filter((x) => x !== currentMemberId)
-        : [...target.hearts, currentMemberId];
-
-      setAnswers((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, hearts: optimisticHearts } : a))
-      );
-
-      const sb = getSupabaseClient();
-      if (sb) {
-        const { data: latest } = await sb
-          .from("question_answers")
-          .select("hearts")
-          .eq("id", id)
-          .single();
-        const baseHearts: MemberId[] = Array.isArray(latest?.hearts) ? latest.hearts : target.hearts;
-        const alreadyInDb = baseHearts.includes(currentMemberId);
-        const mergedHearts: MemberId[] = alreadyInDb
-          ? baseHearts.filter((x) => x !== currentMemberId)
-          : [...baseHearts, currentMemberId];
-
-        await sb.from("question_answers").update({ hearts: mergedHearts }).eq("id", id);
-        setAnswers((prev) =>
-          prev.map((a) => (a.id === id ? { ...a, hearts: mergedHearts } : a))
-        );
-      }
-    },
-    [answers, currentMemberId]
-  );
-
   const addWish = useCallback(
     async (foodName: string, category: WeekendWish["category"], note?: string) => {
       if (!currentMemberId || !foodName.trim()) return;
@@ -1797,9 +1675,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         addPostcard,
         togglePostcardLike,
         markPostcardsAsRead,
-        answers,
-        saveQuestionAnswer,
-        toggleAnswerHeart,
         wishes,
         addWish,
         toggleWishAccept,

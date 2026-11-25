@@ -49,19 +49,7 @@ CREATE TABLE IF NOT EXISTS postcards (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. 오늘의 질문 답변
-CREATE TABLE IF NOT EXISTS question_answers (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  question_key TEXT NOT NULL, -- YYYY-MM-DD 또는 질문 ID
-  question_text TEXT NOT NULL,
-  member_id TEXT NOT NULL REFERENCES family_members(id),
-  answer TEXT NOT NULL,
-  hearts TEXT[] NOT NULL DEFAULT '{}',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(question_key, member_id)
-);
-
--- 5. 주말 먹고 싶은 것 (주말 식탁 위시리스트)
+-- 4. 주말 먹고 싶은 것 (주말 식탁 위시리스트)
 CREATE TABLE IF NOT EXISTS weekend_wishes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   member_id TEXT NOT NULL REFERENCES family_members(id),
@@ -156,7 +144,6 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 ALTER TABLE family_members DISABLE ROW LEVEL SECURITY;
 ALTER TABLE pokes DISABLE ROW LEVEL SECURITY;
 ALTER TABLE postcards DISABLE ROW LEVEL SECURITY;
-ALTER TABLE question_answers DISABLE ROW LEVEL SECURITY;
 ALTER TABLE weekend_wishes DISABLE ROW LEVEL SECURITY;
 ALTER TABLE packing_items DISABLE ROW LEVEL SECURITY;
 ALTER TABLE family_coupons DISABLE ROW LEVEL SECURITY;
