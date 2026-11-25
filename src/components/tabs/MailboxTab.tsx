@@ -55,15 +55,46 @@ export function MailboxTab() {
   const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
   const [visiblePostcardCount, setVisiblePostcardCount] = useState(5);
-  const [filterTarget, setFilterTarget] = useState<MemberId | "all">("all");
+  const [filterTarget, setFilterTarget] = useState<MemberId | "all">(() => {
+    if (typeof window === "undefined" || !currentMemberId) return "all";
+    const saved = localStorage.getItem(`happy_home_mailbox_filter_${currentMemberId}`);
+    if (
+      saved === "all" ||
+      ((saved === "dad" || saved === "mom" || saved === "son" || saved === "daughter") &&
+        saved !== currentMemberId)
+    ) {
+      return saved;
+    }
+    return "all";
+  });
   const [expandedReadCardId, setExpandedReadCardId] = useState<string | null>(null);
   const markedReadKeysRef = useRef<Set<string>>(new Set());
 
-  // 프로필 전환 시 우체통 필터 초기화
+  // 프로필 전환 시 해당 프로필이 마지막으로 선택했던 우체통 필터 복원
   useEffect(() => {
-    setFilterTarget("all");
+    if (typeof window === "undefined" || !currentMemberId) return;
+    const saved = localStorage.getItem(`happy_home_mailbox_filter_${currentMemberId}`);
+    if (
+      saved === "all" ||
+      ((saved === "dad" || saved === "mom" || saved === "son" || saved === "daughter") &&
+        saved !== currentMemberId)
+    ) {
+      setFilterTarget(saved);
+    } else {
+      setFilterTarget("all");
+    }
     setVisiblePostcardCount(5);
   }, [currentMemberId]);
+
+  const updateFilterTarget = (next: MemberId | "all") => {
+    setFilterTarget(next);
+    setVisiblePostcardCount(5);
+    if (typeof window !== "undefined" && currentMemberId) {
+      try {
+        localStorage.setItem(`happy_home_mailbox_filter_${currentMemberId}`, next);
+      } catch {}
+    }
+  };
 
   const openNewCompose = () => {
     setReplyTarget(null);
@@ -358,10 +389,7 @@ export function MailboxTab() {
         <div className="flex items-center gap-1.5 px-0.5 overflow-x-auto no-scrollbar py-0.5">
           <button
             type="button"
-            onClick={() => {
-              setFilterTarget("all");
-              setVisiblePostcardCount(5);
-            }}
+            onClick={() => updateFilterTarget("all")}
             className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 ${
               filterTarget === "all"
                 ? "bg-[#4A3B2C] text-[#FFFDF9] border-[#4A3B2C] shadow-xs"
@@ -379,10 +407,7 @@ export function MailboxTab() {
               <button
                 key={m.id}
                 type="button"
-                onClick={() => {
-                  setFilterTarget((prev) => (prev === m.id ? "all" : m.id));
-                  setVisiblePostcardCount(5);
-                }}
+                onClick={() => updateFilterTarget(filterTarget === m.id ? "all" : m.id)}
                 className={`relative shrink-0 inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs font-bold border transition-all active:scale-95 ${
                   active
                     ? "bg-[#FDF1EE] text-[#A84E3E] border-[#D97B66] ring-1 ring-[#D97B66] shadow-xs"
@@ -413,10 +438,7 @@ export function MailboxTab() {
             </span>
             <button
               type="button"
-              onClick={() => {
-                setFilterTarget("all");
-                setVisiblePostcardCount(5);
-              }}
+              onClick={() => updateFilterTarget("all")}
               className="shrink-0 whitespace-nowrap font-bold underline underline-offset-2 text-[#B85746]"
             >
               전체 보기
