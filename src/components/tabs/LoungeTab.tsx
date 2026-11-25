@@ -82,8 +82,10 @@ export function LoungeTab() {
           excludeTitles: commonItems.slice(0, 6).map((i) => i.title),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "시사 이슈 생성 실패");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.item?.title) {
+        throw new Error(data?.error || `시사 이슈 생성 실패 (HTTP ${res.status})`);
+      }
       await addLoungeItem({
         kind: "common",
         ownerId: currentMemberId,
@@ -116,8 +118,10 @@ export function LoungeTab() {
           studentLabel: `${currentMember?.name || "자녀"} (${currentMember?.roleLabel || "고등학생"})`,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "맞춤 주제 분석 실패");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.item?.title) {
+        throw new Error(data?.error || `맞춤 주제 분석 실패 (HTTP ${res.status})`);
+      }
       await addLoungeItem({
         kind: "custom_topic",
         ownerId: currentMemberId,
@@ -151,8 +155,10 @@ export function LoungeTab() {
           content: scrapContent.trim(),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "스크랩 정리 실패");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.item) {
+        throw new Error(data?.error || `스크랩 정리 실패 (HTTP ${res.status})`);
+      }
       await addLoungeItem({
         kind: "parent_scrap",
         ownerId: currentMemberId,
@@ -195,8 +201,10 @@ export function LoungeTab() {
           messages: nextMessages,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "멘토 응답 실패");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.reply) {
+        throw new Error(data?.error || `멘토 응답 실패 (HTTP ${res.status})`);
+      }
       setChatMessages([...nextMessages, { role: "assistant", content: data.reply }]);
     } catch (err) {
       setChatMessages([

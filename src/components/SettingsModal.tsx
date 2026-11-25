@@ -171,6 +171,17 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
           const reg = await getReadyRegistration(4000);
           const existing = await reg.pushManager.getSubscription();
           if (existing) {
+            // 로컬 구독이 살아있다면 서버 DB에도 현재 멤버 기준으로 조용히 동기화 유지
+            if (currentMemberId) {
+              void fetch("/api/push/subscribe", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  memberId: currentMemberId,
+                  subscription: existing.toJSON(),
+                }),
+              }).catch(() => {});
+            }
             setPushState("enabled");
             return;
           }
@@ -183,7 +194,7 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
     };
 
     void detectPushState();
-  }, []);
+  }, [currentMemberId]);
 
   const syncSubscriptionToMember = async (memberId: MemberId) => {
     if (
@@ -223,7 +234,8 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       setPushNotice("아이폰은 Safari 하단 공유(↑) → '홈 화면에 추가'로 설치한 앱에서 열어야 알림을 켤 수 있어요!");
       return;
     }
-    if (pushState === "denied") {
+    if (typeof Notification !== "undefined" && Notification.permission === "denied") {
+      setPushState("denied");
       setPushNotice("브라우저/기기 설정에서 알림이 차단되어 있어요. 설정에서 이 사이트 알림을 허용으로 바꾼 뒤 다시 눌러주세요.");
       return;
     }
@@ -299,11 +311,14 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
       if (sub) {
         const endpoint = sub.endpoint;
         await sub.unsubscribe();
-        await fetch("/api/push/subscribe", {
+        const res = await fetch("/api/push/subscribe", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ endpoint }),
         });
+        if (!res.ok) {
+          setPushNotice("기기 구독은 해제됐지만 서버 동기화에 일시 오류가 있었어요. 잠시 후 자동 정리됩니다.");
+        }
       }
       setPushState("idle");
       showToast("이 기기의 가족 알림을 껐어요");

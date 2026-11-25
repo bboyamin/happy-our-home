@@ -426,15 +426,21 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
   const boardRef = useRef<HTMLDivElement>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const initializedRef = useRef(false);
+  const draggingRef = useRef<typeof dragging>(null);
+  const memberSaveKey = `${SAVE_KEY}_${currentMember?.id || "guest"}`;
 
-  // 진행 중 게임 불러오기
+  useEffect(() => {
+    draggingRef.current = dragging;
+  }, [dragging]);
+
+  // 진행 중 게임 불러오기 (프로필별 독립 저장)
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
     if (typeof window !== "undefined") {
       try {
-        const raw = localStorage.getItem(SAVE_KEY);
+        const raw = localStorage.getItem(memberSaveKey);
         if (raw) {
           const parsed = JSON.parse(raw) as {
             board?: Board;
@@ -471,8 +477,12 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
 
     return () => {
       document.body.style.overflow = prevOverflow;
+      if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
     };
-  }, []);
+  }, [memberSaveKey]);
 
   const myDbBest = currentMember?.blockBlastBest || 0;
   const bestScore = Math.max(localBest, myDbBest, score);
@@ -488,12 +498,12 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
     return () => window.clearInterval(timer);
   }, [gameOver]);
 
-  // 자동 저장
+  // 자동 저장 (프로필별 독립 키)
   useEffect(() => {
     if (!initializedRef.current || typeof window === "undefined") return;
     try {
       localStorage.setItem(
-        SAVE_KEY,
+        memberSaveKey,
         JSON.stringify({
           board,
           tray,
@@ -507,7 +517,7 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
     } catch {
       // ignore
     }
-  }, [board, tray, score, bestScore, combo, gameOver]);
+  }, [memberSaveKey, board, tray, score, bestScore, combo, gameOver]);
 
   const handleRestart = useCallback(() => {
     const empty = createEmptyBoard();
@@ -701,17 +711,20 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
     [board, combo, localBest, myDbBest, score, soundOn, tray, updateBlockBlastBest]
   );
 
-  // 전역 포인터 이벤트 연결
+  // 전역 포인터 이벤트 연결 (드래그 중 1회만 등록해 iOS 터치 끊김 방지)
+  const isDraggingNow = Boolean(dragging);
   useEffect(() => {
-    if (!dragging) return;
+    if (!isDraggingNow) return;
 
     const handleMove = (e: PointerEvent) => {
+      const cur = draggingRef.current;
+      if (!cur) return;
       e.preventDefault();
       const { row, col, cellSize } = computeHoverPos(
-        dragging.piece,
+        cur.piece,
         e.clientX,
         e.clientY,
-        dragging.offsetY
+        cur.offsetY
       );
       setDragging((prev) =>
         prev
@@ -728,28 +741,36 @@ export default function BlockBlastModal({ onClose }: BlockBlastModalProps) {
     };
 
     const handleUp = (e: PointerEvent) => {
+      const cur = draggingRef.current;
+      if (!cur) return;
       const { row, col } = computeHoverPos(
-        dragging.piece,
+        cur.piece,
         e.clientX,
         e.clientY,
-        dragging.offsetY
+        cur.offsetY
       );
-      const { trayIndex, piece } = dragging;
+      const { trayIndex, piece } = cur;
+      draggingRef.current = null;
       setDragging(null);
       if (row !== null && col !== null) {
         placePiece(trayIndex, piece, row, col);
       }
     };
 
+    const handleCancel = () => {
+      draggingRef.current = null;
+      setDragging(null);
+    };
+
     window.addEventListener("pointermove", handleMove, { passive: false });
     window.addEventListener("pointerup", handleUp);
-    window.addEventListener("pointercancel", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
     return () => {
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", handleUp);
-      window.removeEventListener("pointercancel", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
     };
-  }, [dragging, computeHoverPos, placePiece]);
+  }, [isDraggingNow, computeHoverPos, placePiece]);
 
   // 현재 드래그 위치 기준 고스트 셀 & 완성 예정 줄
   const preview = useMemo(() => {

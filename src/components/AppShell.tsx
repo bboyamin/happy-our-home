@@ -146,6 +146,7 @@ export function AppShell() {
   const lastDeepLinkAtRef = useRef<number>(0);
   const activeTabRef = useRef<AppTab>("home");
   const pendingSectionRef = useRef<string | null>(null);
+  const anyModalOpenRef = useRef(false);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -154,6 +155,10 @@ export function AppShell() {
   useEffect(() => {
     pendingSectionRef.current = pendingSection;
   }, [pendingSection]);
+
+  useEffect(() => {
+    anyModalOpenRef.current = profileEditOpen || settingsOpen || gameOpen || quizOpen;
+  }, [profileEditOpen, settingsOpen, gameOpen, quizOpen]);
 
   // 스크롤 방향에 따라 하단 메뉴 스르륵 숨김/표시 (모달 열림·iOS 바운스 안전 처리)
   useEffect(() => {
@@ -263,13 +268,13 @@ export function AppShell() {
           const reloadedKey = `happy_home_reloaded_${latestBuildId}`;
           const activeTag = document.activeElement?.tagName;
           const isTyping = activeTag === "INPUT" || activeTag === "TEXTAREA";
-          const isModalOpen = profileEditOpen || settingsOpen || gameOpen || quizOpen;
+          const isModalOpen = anyModalOpenRef.current;
 
           const isRecentDeepLink = Date.now() - lastDeepLinkAtRef.current < 10000;
           const hasUrlDeepLink = Boolean(
             new URLSearchParams(window.location.search).get("tab")
           );
-          let hasPendingNavCache = false;
+          let hasPendingNav = false;
           if ("caches" in window) {
             try {
               const navCache = await caches.open("happy-home-nav-v1");
@@ -277,9 +282,40 @@ export function AppShell() {
               const hit =
                 (await navCache.match(pendingNavUrl)) ||
                 (await navCache.match("/__pending_nav__"));
-              hasPendingNavCache = Boolean(hit);
+              hasPendingNav = Boolean(hit);
             } catch {
-              hasPendingNavCache = false;
+              hasPendingNav = false;
+            }
+          }
+          if (!hasPendingNav && typeof indexedDB !== "undefined") {
+            try {
+              hasPendingNav = await new Promise<boolean>((resolve) => {
+                const req = indexedDB.open("happy-home-nav-db", 1);
+                req.onupgradeneeded = () => {
+                  const db = req.result;
+                  if (!db.objectStoreNames.contains("nav")) {
+                    db.createObjectStore("nav");
+                  }
+                };
+                req.onerror = () => resolve(false);
+                req.onsuccess = () => {
+                  try {
+                    const db = req.result;
+                    const tx = db.transaction("nav", "readonly");
+                    const getReq = tx.objectStore("nav").get("pending");
+                    getReq.onsuccess = () => {
+                      const val = getReq.result as PendingNavPayload | undefined;
+                      resolve(Boolean(val && (!val.ts || Date.now() - val.ts < 90000)));
+                    };
+                    getReq.onerror = () => resolve(false);
+                    tx.oncomplete = () => db.close();
+                  } catch {
+                    resolve(false);
+                  }
+                };
+              });
+            } catch {
+              hasPendingNav = false;
             }
           }
 
@@ -289,7 +325,7 @@ export function AppShell() {
             !isModalOpen &&
             !isRecentDeepLink &&
             !hasUrlDeepLink &&
-            !hasPendingNavCache &&
+            !hasPendingNav &&
             !sessionStorage.getItem(reloadedKey)
           ) {
             sessionStorage.setItem(reloadedKey, "1");
@@ -353,7 +389,7 @@ export function AppShell() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
-  }, [profileEditOpen, settingsOpen, gameOpen, quizOpen, activeTab, pendingSection]);
+  }, []);
 
   const navigateToTarget = useCallback(
     (
@@ -466,8 +502,9 @@ export function AppShell() {
       const modal = params.get("modal");
       const partner = params.get("partner");
       if (tab) {
+        const navNow = Date.now();
         clearAllPendingStores();
-        navigateToTarget(tab, section, modal, undefined, partner);
+        navigateToTarget(tab, section, modal, navNow, partner);
         window.history.replaceState({}, "", "/");
       }
     };
@@ -512,12 +549,19 @@ export function AppShell() {
     };
 
     // iOS에서 SW 기록과 포그라운드 복귀 타이밍 경쟁 방지를 위해 다중 체크 (ts로 중복 실행 차단)
+    let pendingCheckTimers: number[] = [];
+    const clearPendingCheckTimers = () => {
+      for (const id of pendingCheckTimers) {
+        window.clearTimeout(id);
+      }
+      pendingCheckTimers = [];
+    };
     const schedulePendingChecks = () => {
+      clearPendingCheckTimers();
       void consumePendingNavFromStores();
-      window.setTimeout(() => void consumePendingNavFromStores(), 250);
-      window.setTimeout(() => void consumePendingNavFromStores(), 600);
-      window.setTimeout(() => void consumePendingNavFromStores(), 1200);
-      window.setTimeout(() => void consumePendingNavFromStores(), 2000);
+      pendingCheckTimers = [250, 600, 1200, 2000].map((delay) =>
+        window.setTimeout(() => void consumePendingNavFromStores(), delay)
+      );
     };
 
     applyRestoreFromSession();
@@ -591,6 +635,7 @@ export function AppShell() {
     window.addEventListener("pageshow", handlePageShow);
 
     return () => {
+      clearPendingCheckTimers();
       window.clearInterval(pollPendingTimer);
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);

@@ -21,8 +21,8 @@ import {
   formatRelativeTime,
   formatShortDateTime,
   getKstNow,
+  getNextCapsuleFridayYmd,
   getNextFridayNightIso,
-  getNextFridayYmd,
   toYmd,
 } from "@/lib/dateUtils";
 import { MemberId, PostcardItem } from "@/types/family";
@@ -119,8 +119,9 @@ export function MailboxTab({
   const [message, setMessage] = useState("");
   const [quickText, setQuickText] = useState("");
   const [sendingQuick, setSendingQuick] = useState(false);
+  const [submittingCompose, setSubmittingCompose] = useState(false);
   const [isTimeCapsule, setIsTimeCapsule] = useState(false);
-  const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
+  const [capsuleDate, setCapsuleDate] = useState(() => getNextCapsuleFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
   const [visiblePostcardCount, setVisiblePostcardCount] = useState(8);
   const [filterTarget, setFilterTarget] = useState<MemberId | "all">(() => {
@@ -137,6 +138,8 @@ export function MailboxTab({
   });
   const [expandedReadCardId, setExpandedReadCardId] = useState<string | null>(null);
   const markedReadKeysRef = useRef<Set<string>>(new Set());
+  const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const shouldScrollBottomRef = useRef(true);
 
   // 프로필 전환 시 해당 프로필이 마지막으로 선택했던 우체통 필터 복원
   useEffect(() => {
@@ -156,6 +159,7 @@ export function MailboxTab({
   }, [currentMemberId]);
 
   const updateFilterTarget = (next: MemberId | "all") => {
+    shouldScrollBottomRef.current = true;
     setFilterTarget(next);
     setVisiblePostcardCount(8);
     setExpandedReadCardId(null);
@@ -171,6 +175,7 @@ export function MailboxTab({
     if (!requestedFilter || !currentMemberId) return;
     const target = requestedFilter.target;
     if (target === "all" || target !== currentMemberId) {
+      shouldScrollBottomRef.current = true;
       setFilterTarget(target);
       setVisiblePostcardCount(8);
       if (typeof window !== "undefined") {
@@ -187,9 +192,14 @@ export function MailboxTab({
     // 1:1 가족 필터를 보고 있을 때는 해당 가족을 자동 선택, 전체 모드에서는 미선택 유지
     setToId(filterTarget === "all" ? null : filterTarget);
     setRecipientError(false);
+    setIsTimeCapsule(false);
+    setCapsuleDate(getNextCapsuleFridayYmd());
+    setCapsuleTime("20:00");
     if (typeof prefillText === "string" && prefillText.trim()) {
       setMessage(prefillText);
       setQuickText("");
+    } else {
+      setMessage("");
     }
     setComposeOpen(true);
   };
@@ -199,6 +209,7 @@ export function MailboxTab({
     setToId(card.fromId);
     setRecipientError(false);
     setIsTimeCapsule(false);
+    setMessage("");
     setComposeOpen(true);
   };
 
@@ -290,12 +301,30 @@ export function MailboxTab({
     }
 
     if (toMark.length > 0) {
-      void markPostcardsAsRead(toMark);
+      void markPostcardsAsRead(toMark).then((failedIds) => {
+        if (!failedIds || failedIds.length === 0) return;
+        for (const fid of failedIds) {
+          markedReadKeysRef.current.delete(`${currentMemberId}:${fid}`);
+        }
+      });
     }
   }, [currentMemberId, latestSlice, markPostcardsAsRead]);
 
+  // 대화방 진입·전환·새 쪽지 발송 시 최신 쪽지(하단)로 부드럽게 자동 스크롤
+  const latestCardId = chronologicalPostcards[chronologicalPostcards.length - 1]?.id || "";
+  useEffect(() => {
+    if (!shouldScrollBottomRef.current) return;
+    if (chronologicalPostcards.length === 0) return;
+    shouldScrollBottomRef.current = false;
+    const timer = window.setTimeout(() => {
+      chatBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [filterTarget, latestCardId, chronologicalPostcards.length]);
+
   const handleSendPostcard = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingCompose) return;
     if (!toId) {
       setRecipientError(true);
       showToast("받는 사람을 먼저 선택해 주세요! 💌");
@@ -306,21 +335,31 @@ export function MailboxTab({
     let unlockAt: string | null = null;
     if (isTimeCapsule) {
       const parsed = new Date(`${capsuleDate}T${capsuleTime || "20:00"}:00+09:00`);
-      unlockAt = Number.isNaN(parsed.getTime()) ? getNextFridayNightIso() : parsed.toISOString();
+      if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+        showToast("타임캡슐 개봉 시각은 현재보다 미래 시각으로 선택해 주세요! ⏰");
+        return;
+      }
+      unlockAt = parsed.toISOString();
     }
 
-    await addPostcard({
-      toId,
-      paperColor,
-      message,
-      unlockAt,
-    });
-    setMessage("");
-    setIsTimeCapsule(false);
-    setCapsuleDate(getNextFridayYmd());
-    setCapsuleTime("20:00");
-    setReplyTarget(null);
-    setComposeOpen(false);
+    setSubmittingCompose(true);
+    try {
+      shouldScrollBottomRef.current = true;
+      await addPostcard({
+        toId,
+        paperColor,
+        message,
+        unlockAt,
+      });
+      setMessage("");
+      setIsTimeCapsule(false);
+      setCapsuleDate(getNextCapsuleFridayYmd());
+      setCapsuleTime("20:00");
+      setReplyTarget(null);
+      setComposeOpen(false);
+    } finally {
+      setSubmittingCompose(false);
+    }
   };
 
   const handleQuickSend = async (e: React.FormEvent) => {
@@ -328,6 +367,7 @@ export function MailboxTab({
     if (filterTarget === "all" || !quickText.trim() || sendingQuick) return;
     setSendingQuick(true);
     try {
+      shouldScrollBottomRef.current = true;
       await addPostcard({
         toId: filterTarget,
         paperColor,
@@ -458,7 +498,10 @@ export function MailboxTab({
             <div className="flex justify-center pb-1">
               <button
                 type="button"
-                onClick={() => setVisiblePostcardCount((c) => c + 8)}
+                onClick={() => {
+                  shouldScrollBottomRef.current = false;
+                  setVisiblePostcardCount((c) => c + 8);
+                }}
                 className="px-4 py-1.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[11.5px] font-bold text-[#6E5C49] shadow-2xs active:scale-95 transition-transform"
               >
                 이전 쪽지 더 보기 ({remainingPostcards}개) 💌
@@ -744,6 +787,7 @@ export function MailboxTab({
               );
             })
           )}
+          <div ref={chatBottomRef} />
         </div>
 
         {/* 채팅방 하단 빠른 입력 바 */}
@@ -817,6 +861,8 @@ export function MailboxTab({
         <BottomSheet
           onClose={closeCompose}
           onSubmit={handleSendPostcard}
+          disabled={submittingCompose}
+          sheetClassName="max-h-[88dvh]"
           header={(requestClose) => (
             <div className="flex items-center justify-between px-5 pt-2 pb-2">
               <h3 className="font-bold text-base text-[#4A3B2C]">
@@ -835,7 +881,7 @@ export function MailboxTab({
             </div>
           )}
         >
-          <div className="px-5 pt-2 modal-bottom-safe space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-2 modal-bottom-safe space-y-4">
             {/* 답장 대상 원문 미리보기 */}
             {replyTarget && (
               <div className="p-3 rounded-2xl bg-[#FAF6F0] border border-[#E5D9C8] space-y-1">
@@ -984,6 +1030,7 @@ export function MailboxTab({
                         <input
                           type="date"
                           value={capsuleDate}
+                          min={toYmd(getKstNow())}
                           onChange={(e) => setCapsuleDate(e.target.value)}
                           required={isTimeCapsule}
                           className="block w-full min-w-0 max-w-full appearance-none bg-transparent px-2.5 py-2 text-xs text-[#4A3B2C] focus:outline-none"
@@ -1011,9 +1058,14 @@ export function MailboxTab({
 
             <button
               type="submit"
-              className="w-full py-3 rounded-2xl bg-[#D97B66] text-white font-bold text-sm shadow-xs active:scale-[0.98]"
+              disabled={submittingCompose}
+              className="w-full py-3 rounded-2xl bg-[#D97B66] disabled:opacity-60 text-white font-bold text-sm shadow-xs active:scale-[0.98]"
             >
-              {replyTarget ? "답장 보내기 💌" : "우체통에 넣기 💌"}
+              {submittingCompose
+                ? "보내는 중..."
+                : replyTarget
+                ? "답장 보내기 💌"
+                : "우체통에 넣기 💌"}
             </button>
           </div>
         </BottomSheet>

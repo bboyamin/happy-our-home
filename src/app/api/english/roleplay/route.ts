@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const maxDuration = 60;
+
 async function callSolarRoleplay(systemPrompt: string, userPrompt: string): Promise<string> {
   const apiKey = process.env.SOLAR_API_KEY;
   if (!apiKey) {
@@ -13,9 +15,9 @@ async function callSolarRoleplay(systemPrompt: string, userPrompt: string): Prom
 
   let lastErr = "";
   for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 22000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 28000);
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",
         headers: {
@@ -33,7 +35,6 @@ async function callSolarRoleplay(systemPrompt: string, userPrompt: string): Prom
         }),
         signal: controller.signal,
       });
-      clearTimeout(timer);
 
       if (res.ok) {
         const data = await res.json();
@@ -44,6 +45,8 @@ async function callSolarRoleplay(systemPrompt: string, userPrompt: string): Prom
       }
     } catch (e) {
       lastErr = `${model}:${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new Error(lastErr || "AI 응답 실패");

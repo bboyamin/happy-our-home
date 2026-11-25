@@ -322,6 +322,9 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
         handleSpeak(staffTurnId, reply.staffReplyEn, 1);
       }
     } catch (e) {
+      // 전송 실패 시 낙관적 사용자 말풍선을 제거하고 입력창에 텍스트 복원
+      setRpTurns((prev) => prev.filter((t) => t.id !== userTurnId));
+      setRpInput(msg);
       setRpError(e instanceof Error ? e.message : "잠시 연결이 원활하지 않아요. 다시 보내보세요.");
     } finally {
       setRpLoading(false);

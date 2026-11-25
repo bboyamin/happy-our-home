@@ -82,6 +82,7 @@ function playTextSync(
   }
 
   let finished = false;
+  let failedOnce = false;
   const done = () => {
     if (finished || token !== playToken) return;
     finished = true;
@@ -89,7 +90,8 @@ function playTextSync(
   };
 
   const handleFail = () => {
-    if (finished || token !== playToken) return;
+    if (finished || failedOnce || token !== playToken) return;
+    failedOnce = true;
     fallbackSpeechSynthesis(text, rate, done);
   };
 

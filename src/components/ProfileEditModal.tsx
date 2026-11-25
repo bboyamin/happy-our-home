@@ -74,25 +74,32 @@ export function ProfileEditModal({ member, onClose }: ProfileEditModalProps) {
       setAvatarUrl(resized);
     } catch {
       alert("사진을 불러오는 중 문제가 발생했어요.");
+    } finally {
+      e.target.value = "";
     }
   };
 
   const handleSave = async () => {
+    if (saving) return;
     setSaving(true);
-    await updateMemberProfile(member.id, {
-      name: name.trim() || member.name,
-      animalType,
-      avatarUrl,
-      statusEmoji,
-      statusText: statusText.trim(),
-    });
-    setSaving(false);
-    onClose();
+    try {
+      await updateMemberProfile(member.id, {
+        name: name.trim() || member.name,
+        animalType,
+        avatarUrl,
+        statusEmoji,
+        statusText: statusText.trim(),
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <BottomSheet
       onClose={onClose}
+      disabled={saving}
       sheetClassName="max-h-[90vh]"
       headerClassName="border-b border-dashed border-[#E6D9C5] bg-[#FAF4E8]"
       header={(requestClose) => (

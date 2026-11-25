@@ -108,7 +108,10 @@ export function DailyFlashcard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cardId: card.id, memberId: currentMemberId }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "완료 저장 실패");
+      }
       const updatedBy: MemberId[] = Array.isArray(data?.completedBy)
         ? data.completedBy
         : Array.from(new Set([...card.completedBy, currentMemberId]));

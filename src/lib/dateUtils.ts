@@ -64,10 +64,27 @@ export function calculateDday(targetYmd?: string | null): {
 }
 
 /**
+ * 다가오는 금요일 밤 8시(KST) 타임캡슐 개봉 날짜 (YYYY-MM-DD)
+ * 오늘이 금요일이고 이미 20시 이후라면 다음 주 금요일을 반환합니다.
+ */
+export function getNextCapsuleFridayYmd(): string {
+  const kst = getKstNow();
+  const dayOfWeek = kst.getUTCDay();
+  let diff = (5 - dayOfWeek + 7) % 7;
+  if (diff === 0 && kst.getUTCHours() >= 20) {
+    diff = 7;
+  }
+  const target = new Date(
+    Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() + diff)
+  );
+  return toYmd(target);
+}
+
+/**
  * 다가오는 금요일 밤 8시(KST) 타임캡슐 개봉 시각(ISO)
  */
 export function getNextFridayNightIso(): string {
-  const ymd = getNextFridayYmd();
+  const ymd = getNextCapsuleFridayYmd();
   return `${ymd}T20:00:00+09:00`;
 }
 
@@ -95,15 +112,15 @@ export function formatRelativeTime(iso: string): string {
   if (diffHour < 24) return `${diffHour}시간 전`;
   const diffDay = Math.floor(diffHour / 24);
   if (diffDay < 7) return `${diffDay}일 전`;
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}.${d.getDate()}`;
+  const kst = new Date(new Date(iso).getTime() + 9 * 60 * 60 * 1000);
+  return `${kst.getUTCMonth() + 1}.${kst.getUTCDate()}`;
 }
 
 export function formatShortDateTime(iso: string): string {
-  const d = new Date(iso);
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
+  const kst = new Date(new Date(iso).getTime() + 9 * 60 * 60 * 1000);
+  const m = kst.getUTCMonth() + 1;
+  const day = kst.getUTCDate();
+  const hh = String(kst.getUTCHours()).padStart(2, "0");
+  const mm = String(kst.getUTCMinutes()).padStart(2, "0");
   return `${m}월 ${day}일 ${hh}:${mm}`;
 }

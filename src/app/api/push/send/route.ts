@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
     let query = supabase.from("push_subscriptions").select("*");
     if (targetMemberId && targetMemberId !== "all") {
       query = query.eq("member_id", targetMemberId);
-    } else if (excludeMemberId) {
+    }
+    if (excludeMemberId) {
       query = query.neq("member_id", excludeMemberId);
     }
 
@@ -45,27 +46,31 @@ export async function POST(req: NextRequest) {
       tag: `happy-home-${Date.now()}`,
     });
 
-    let sent = 0;
-    for (const sub of subs) {
-      try {
-        await webpush.sendNotification(
-          {
-            endpoint: sub.endpoint,
-            keys: { p256dh: sub.p256dh, auth: sub.auth },
-          },
-          payload,
-          { TTL: 60 * 60 * 12 }
-        );
-        sent++;
-      } catch (err: unknown) {
-        const statusCode = (err as { statusCode?: number })?.statusCode;
-        if (statusCode === 404 || statusCode === 410) {
-          await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-        } else {
-          console.error("[/api/push/send delivery error]", err);
+    const results = await Promise.allSettled(
+      subs.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            payload,
+            { TTL: 60 * 60 * 12 }
+          );
+          return true;
+        } catch (err: unknown) {
+          const statusCode = (err as { statusCode?: number })?.statusCode;
+          if (statusCode === 404 || statusCode === 410) {
+            await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+          } else {
+            console.error("[/api/push/send delivery error]", err);
+          }
+          return false;
         }
-      }
-    }
+      })
+    );
+
+    const sent = results.filter((r) => r.status === "fulfilled" && r.value).length;
 
     return NextResponse.json({ success: true, sent });
   } catch (err) {

@@ -33,15 +33,84 @@ export function AlbumTab() {
   const [detailItem, setDetailItem] = useState<AlbumItem | null>(null);
   const [commentInput, setCommentInput] = useState("");
   const [visibleAlbumCount, setVisibleAlbumCount] = useState(6);
+  const [submittingComment, setSubmittingComment] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const shownAlbums = albums.slice(0, visibleAlbumCount);
   const remainingLocalAlbums = Math.max(0, albums.length - shownAlbums.length);
   const canShowMoreAlbums = remainingLocalAlbums > 0 || hasMoreAlbums;
 
+  // 대용량 사진(아이폰 고화질 등)은 Vercel 4.5MB 제한에 걸리지 않도록 자동 리사이즈/압축
+  const compressImageIfNeeded = async (file: File): Promise<File> => {
+    if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+    if (file.size <= 2.5 * 1024 * 1024) return file;
+    return new Promise<File>((resolve) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        try {
+          const maxDim = 1920;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            URL.revokeObjectURL(objUrl);
+            resolve(file);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(objUrl);
+              if (blob && blob.size < file.size) {
+                const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
+                resolve(new File([blob], `${baseName}.jpg`, { type: "image/jpeg" }));
+              } else {
+                resolve(file);
+              }
+            },
+            "image/jpeg",
+            0.84
+          );
+        } catch {
+          URL.revokeObjectURL(objUrl);
+          resolve(file);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+  };
+
+  const clearPreviewAndFile = () => {
+    if (localPreview) {
+      URL.revokeObjectURL(localPreview);
+    }
+    setLocalPreview(null);
+    setSelectedFile(null);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    if (localPreview) {
+      URL.revokeObjectURL(localPreview);
+    }
     setSelectedFile(f);
     if (f.type.startsWith("image/")) {
       const url = URL.createObjectURL(f);
@@ -54,25 +123,41 @@ export function AlbumTab() {
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile || !currentMemberId) return;
+    if (!selectedFile || !currentMemberId || uploading) return;
     setUploading(true);
     try {
+      const fileToUpload = await compressImageIfNeeded(selectedFile);
+      if (fileToUpload.size > 4.2 * 1024 * 1024) {
+        throw new Error("파일 용량이 너무 커요(4MB 이하 권장). 사진 크기를 줄여서 올려주세요!");
+      }
       const fd = new FormData();
-      fd.append("file", selectedFile);
+      fd.append("file", fileToUpload);
       const res = await fetch("/api/drive/upload", {
         method: "POST",
         body: fd,
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: Record<string, unknown> = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = {};
+      }
       if (!res.ok) {
-        throw new Error(data.error || "업로드에 실패했어요.");
+        const errMsg =
+          typeof data.error === "string"
+            ? data.error
+            : res.status === 413
+            ? "파일 용량이 너무 커서 업로드할 수 없어요. 조금 더 작은 파일로 시도해 주세요."
+            : `업로드에 실패했어요 (HTTP ${res.status}).`;
+        throw new Error(errMsg);
       }
 
       await addAlbumItem({
-        driveFileId: data.driveFileId,
-        fileName: data.fileName,
-        mimeType: data.mimeType,
-        previewUrl: data.previewUrl,
+        driveFileId: data.driveFileId as string | undefined,
+        fileName: String(data.fileName || fileToUpload.name),
+        mimeType: String(data.mimeType || fileToUpload.type || "image/jpeg"),
+        previewUrl: String(data.previewUrl || ""),
         caption: caption.trim(),
         uploadedBy: currentMemberId,
         takenLabel: takenLabel.trim() || "주말의 기록",
@@ -82,8 +167,7 @@ export function AlbumTab() {
         showToast("아빠 구글 드라이브에 안전하게 저장됐어요 ☁️");
       }
 
-      setSelectedFile(null);
-      setLocalPreview(null);
+      clearPreviewAndFile();
       setCaption("");
       setTakenLabel("");
       setUploadModalOpen(false);
@@ -113,9 +197,14 @@ export function AlbumTab() {
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeDetail || !commentInput.trim()) return;
-    await addAlbumComment(activeDetail.id, commentInput);
-    setCommentInput("");
+    if (!activeDetail || !commentInput.trim() || submittingComment) return;
+    setSubmittingComment(true);
+    try {
+      await addAlbumComment(activeDetail.id, commentInput);
+      setCommentInput("");
+    } finally {
+      setSubmittingComment(false);
+    }
   };
 
   return (
@@ -300,8 +389,13 @@ export function AlbumTab() {
       {/* 업로드 확인 모달 */}
       {uploadModalOpen && selectedFile && (
         <BottomSheet
-          onClose={() => !uploading && setUploadModalOpen(false)}
+          onClose={() => {
+            if (uploading) return;
+            setUploadModalOpen(false);
+            clearPreviewAndFile();
+          }}
           disabled={uploading}
+          sheetClassName="max-h-[88dvh]"
           backdropClassName="bg-[#3B2E22]/55 backdrop-blur-[2px]"
           onSubmit={handleUploadSubmit}
           header={(requestClose) => (
@@ -319,7 +413,7 @@ export function AlbumTab() {
             </div>
           )}
         >
-          <div className="px-5 pt-2 modal-bottom-safe space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-2 modal-bottom-safe space-y-4">
             {localPreview ? (
               <div className="rounded-2xl overflow-hidden border border-[#E5D9C8] max-h-56 bg-[#FAF6F0] flex items-center justify-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const maxDuration = 60;
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import { getKstNow, toYmd } from "@/lib/dateUtils";
 import { MemberId } from "@/types/family";
@@ -150,9 +152,9 @@ async function generateFlashcardWithAi(
 }`;
 
   for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 20000);
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",
         headers: {
@@ -170,7 +172,6 @@ async function generateFlashcardWithAi(
         }),
         signal: controller.signal,
       });
-      clearTimeout(timer);
 
       if (!res.ok) continue;
       const data = await res.json();
@@ -198,6 +199,8 @@ async function generateFlashcardWithAi(
       }
     } catch {
       // try next fallback model
+    } finally {
+      clearTimeout(timer);
     }
   }
   return null;

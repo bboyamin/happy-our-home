@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const maxDuration = 60;
+
 export interface DialogueLine {
   speaker: "staff" | "me";
   en: string;
@@ -54,9 +56,9 @@ async function callSolarJson(systemPrompt: string, userPrompt: string): Promise<
 
   let lastErr = "";
   for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 32000);
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",
         headers: {
@@ -74,7 +76,6 @@ async function callSolarJson(systemPrompt: string, userPrompt: string): Promise<
         }),
         signal: controller.signal,
       });
-      clearTimeout(timer);
 
       if (res.ok) {
         const data = await res.json();
@@ -85,6 +86,8 @@ async function callSolarJson(systemPrompt: string, userPrompt: string): Promise<
       }
     } catch (e) {
       lastErr = `${model}:${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new Error(lastErr || "AI 응답을 불러오지 못했습니다.");

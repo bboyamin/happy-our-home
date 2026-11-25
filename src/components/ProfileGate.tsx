@@ -87,6 +87,29 @@ export function ProfileGate() {
               const ok = await updateMemberPin(target.id, newPin);
               if (!ok) return;
             }
+            // 기존 기기의 웹 푸시 구독이 있으면 새로 입장한 가족 멤버로 동기화
+            if (
+              typeof window !== "undefined" &&
+              window.isSecureContext &&
+              "serviceWorker" in navigator &&
+              "PushManager" in window
+            ) {
+              void navigator.serviceWorker
+                .getRegistration()
+                .then((reg) => reg?.pushManager.getSubscription())
+                .then((sub) => {
+                  if (!sub) return;
+                  return fetch("/api/push/subscribe", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      memberId: target.id,
+                      subscription: sub.toJSON(),
+                    }),
+                  });
+                })
+                .catch(() => {});
+            }
             setSelectedForPin(null);
             selectMember(target.id);
           }}

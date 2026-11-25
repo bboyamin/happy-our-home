@@ -14,7 +14,21 @@ export function isDriveConfigured(): boolean {
   return hasFolder && (hasServiceAccount || hasOAuth);
 }
 
+let cachedDriveClient: ReturnType<typeof google.drive> | null = null;
+let cachedCredSignature = "";
+
 function getDriveClient() {
+  const credSig = [
+    process.env.GOOGLE_CLIENT_ID || "",
+    process.env.GOOGLE_CLIENT_SECRET || "",
+    process.env.GOOGLE_REFRESH_TOKEN || "",
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "",
+  ].join("|");
+
+  if (cachedDriveClient && cachedCredSignature === credSig) {
+    return cachedDriveClient;
+  }
+
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN) {
     const oauth2Client = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
@@ -23,7 +37,9 @@ function getDriveClient() {
     oauth2Client.setCredentials({
       refresh_token: process.env.GOOGLE_REFRESH_TOKEN,
     });
-    return google.drive({ version: "v3", auth: oauth2Client });
+    cachedDriveClient = google.drive({ version: "v3", auth: oauth2Client });
+    cachedCredSignature = credSig;
+    return cachedDriveClient;
   }
 
   const privateKey = (process.env.GOOGLE_PRIVATE_KEY || "").replace(/\\n/g, "\n");
@@ -32,7 +48,9 @@ function getDriveClient() {
     key: privateKey,
     scopes: ["https://www.googleapis.com/auth/drive"],
   });
-  return google.drive({ version: "v3", auth });
+  cachedDriveClient = google.drive({ version: "v3", auth });
+  cachedCredSignature = credSig;
+  return cachedDriveClient;
 }
 
 export async function uploadFileToDrive(params: {

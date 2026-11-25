@@ -177,7 +177,7 @@ export default function SuneungQuizModal({
   onClose,
   initialParentTab = "english",
 }: SuneungQuizModalProps) {
-  const { currentMemberId, currentMember, members, recordQuizRound, redeemQuizReward } = useFamily();
+  const { currentMemberId, currentMember, members, recordQuizRound, redeemQuizReward, showToast } = useFamily();
 
   const isStudent = currentMemberId === "son" || currentMemberId === "daughter";
   const defaultGrade: GradeLevel = currentMemberId === "daughter" ? "고1" : "고3";
@@ -245,7 +245,7 @@ export default function SuneungQuizModal({
           excludeTopics,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
         throw new Error("문제를 불러오지 못했어요.");
       }
@@ -253,6 +253,7 @@ export default function SuneungQuizModal({
       saveSeenTopics(currentMemberId, data.questions);
       setPhase("playing");
     } catch {
+      showToast("문제를 불러오는 중 잠시 오류가 있었어요. 다시 시도해 주세요!");
       setPhase("lobby");
     }
   };
@@ -295,7 +296,10 @@ export default function SuneungQuizModal({
     }
   };
 
+  const [submittingResult, setSubmittingResult] = useState(false);
+
   const handleNextQuestion = async () => {
+    if (submittingResult) return;
     if (qIndex + 1 < questions.length) {
       setQIndex((i) => i + 1);
       setSelectedIdx(null);
@@ -310,14 +314,19 @@ export default function SuneungQuizModal({
       return;
     }
 
-    const res = await recordQuizRound({
-      subject,
-      grade,
-      correct: correctCount,
-      total: questions.length,
-    });
-    setRoundResult(res);
-    setPhase("result");
+    setSubmittingResult(true);
+    try {
+      const res = await recordQuizRound({
+        subject,
+        grade,
+        correct: correctCount,
+        total: questions.length,
+      });
+      setRoundResult(res);
+      setPhase("result");
+    } finally {
+      setSubmittingResult(false);
+    }
   };
 
   const handleRedeem = async (reward: (typeof REWARDS)[number]) => {
@@ -623,7 +632,11 @@ export default function SuneungQuizModal({
                 <div className="p-2 rounded-xl bg-[#FAF6F0]">
                   <p className="text-[10px] text-[#8F7C68]">오늘 적립</p>
                   <p className="font-bold text-xs text-[#4A3B2C] mt-0.5">
-                    {myStats.dailyEarned} / {DAILY_CAP}P
+                    {myStats.dailyDate ===
+                    new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
+                      ? myStats.dailyEarned
+                      : 0}{" "}
+                    / {DAILY_CAP}P
                   </p>
                 </div>
                 <div className="p-2 rounded-xl bg-[#FAF6F0]">
@@ -840,8 +853,9 @@ export default function SuneungQuizModal({
               {isAnswered && (
                 <button
                   type="button"
+                  disabled={submittingResult}
                   onClick={handleNextQuestion}
-                  className="w-full py-3.5 rounded-2xl bg-[#4A3B2C] text-[#FFFDF9] font-bold text-sm inline-flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98]"
+                  className="w-full py-3.5 rounded-2xl bg-[#4A3B2C] disabled:opacity-60 text-[#FFFDF9] font-bold text-sm inline-flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98]"
                 >
                   {qIndex + 1 < questions.length ? (
                     <>
@@ -850,7 +864,7 @@ export default function SuneungQuizModal({
                     </>
                   ) : (
                     <>
-                      결과 확인하기
+                      {submittingResult ? "채점 중..." : "결과 확인하기"}
                       <Award className="w-4 h-4" />
                     </>
                   )}

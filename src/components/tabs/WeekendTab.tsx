@@ -46,39 +46,71 @@ export function WeekendTab() {
   const [foodCat, setFoodCat] = useState<WeekendWish["category"]>("집밥");
   const [foodNote, setFoodNote] = useState("");
   const [packingInput, setPackingInput] = useState("");
+  const [submittingWish, setSubmittingWish] = useState(false);
+  const [submittingPacking, setSubmittingPacking] = useState(false);
+  const [submittingCoupon, setSubmittingCoupon] = useState(false);
 
   const [couponModalOpen, setCouponModalOpen] = useState(false);
+  const [confirmUseCoupon, setConfirmUseCoupon] = useState<{ id: string; title: string } | null>(null);
   const [cpTo, setCpTo] = useState<MemberId>(currentMemberId === "son" ? "dad" : "son");
   const [cpTitle, setCpTitle] = useState("");
   const [cpEmoji, setCpEmoji] = useState("🎟️");
   const [cpDesc, setCpDesc] = useState("");
   const [visibleCouponCount, setVisibleCouponCount] = useState(6);
 
+  const openCouponModal = () => {
+    const others = members.filter((m) => m.id !== currentMemberId);
+    if (others.length > 0 && (!cpTo || cpTo === currentMemberId)) {
+      setCpTo(others[0].id);
+    }
+    setCouponModalOpen(true);
+  };
+
   const shownCoupons = coupons.slice(0, visibleCouponCount);
   const remainingCoupons = Math.max(0, coupons.length - shownCoupons.length);
 
   const handleAddWish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!foodName.trim()) return;
-    await addWish(foodName, foodCat, foodNote);
-    setFoodName("");
-    setFoodNote("");
+    if (!foodName.trim() || submittingWish) return;
+    setSubmittingWish(true);
+    try {
+      await addWish(foodName, foodCat, foodNote);
+      setFoodName("");
+      setFoodNote("");
+    } finally {
+      setSubmittingWish(false);
+    }
   };
 
   const handleAddPacking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!packingInput.trim()) return;
-    await addPackingItem(packingInput);
-    setPackingInput("");
+    if (!packingInput.trim() || submittingPacking) return;
+    setSubmittingPacking(true);
+    try {
+      await addPackingItem(packingInput);
+      setPackingInput("");
+    } finally {
+      setSubmittingPacking(false);
+    }
   };
 
   const handleAddCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cpTitle.trim()) return;
-    await addCoupon(cpTo, cpTitle, cpEmoji, cpDesc);
-    setCpTitle("");
-    setCpDesc("");
-    setCouponModalOpen(false);
+    if (!cpTitle.trim() || submittingCoupon) return;
+    const validTarget =
+      cpTo && cpTo !== currentMemberId
+        ? cpTo
+        : members.find((m) => m.id !== currentMemberId)?.id;
+    if (!validTarget) return;
+    setSubmittingCoupon(true);
+    try {
+      await addCoupon(validTarget, cpTitle, cpEmoji, cpDesc);
+      setCpTitle("");
+      setCpDesc("");
+      setCouponModalOpen(false);
+    } finally {
+      setSubmittingCoupon(false);
+    }
   };
 
   return (
@@ -277,7 +309,7 @@ export function WeekendTab() {
           </div>
           <button
             type="button"
-            onClick={() => setCouponModalOpen(true)}
+            onClick={openCouponModal}
             className="text-xs px-3 py-1 rounded-full bg-[#4A3B2C] text-[#FFFDF9] font-bold inline-flex items-center gap-1 active:scale-95"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -317,15 +349,19 @@ export function WeekendTab() {
                   <span className="stamp-badge text-[11px] text-[#9A8875] border-[#B4A391] shrink-0">
                     사용완료
                   </span>
-                ) : (
+                ) : cp.toId === currentMemberId ? (
                   <button
                     type="button"
-                    onClick={() => useCoupon(cp.id)}
+                    onClick={() => setConfirmUseCoupon({ id: cp.id, title: cp.title })}
                     className="shrink-0 px-3 py-1.5 rounded-full bg-[#D97B66] text-white text-xs font-bold inline-flex items-center gap-1 active:scale-95"
                   >
                     <Check className="w-3.5 h-3.5" />
                     쓰기
                   </button>
+                ) : (
+                  <span className="text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#FAF6F0] border border-[#E5D9C8] text-[#8F7C68] shrink-0">
+                    미사용
+                  </span>
                 )}
               </div>
             );
@@ -342,11 +378,54 @@ export function WeekendTab() {
         </div>
       </section>
 
+      {/* 쿠폰 사용 확인 모달 */}
+      {confirmUseCoupon && (
+        <div
+          className="fixed inset-0 z-50 bg-[#3B2E22]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setConfirmUseCoupon(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[320px] rounded-[24px] bg-[#FFFDF9] border-2 border-[#E5D9C8] p-5 shadow-2xl space-y-4 text-center"
+          >
+            <div className="text-3xl">🎟️</div>
+            <div className="space-y-1">
+              <h3 className="font-bold text-base text-[#4A3B2C]">쿠폰을 사용할까요?</h3>
+              <p className="text-xs text-[#7C6A58] leading-relaxed">
+                &lsquo;{confirmUseCoupon.title}&rsquo; 쿠폰을 사용하면 되돌릴 수 없어요!
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmUseCoupon(null)}
+                className="flex-1 py-2.5 rounded-xl bg-[#FAF6F0] border border-[#E5D9C8] text-xs font-bold text-[#6E5C49]"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = confirmUseCoupon.id;
+                  setConfirmUseCoupon(null);
+                  void useCoupon(id);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#D97B66] text-white text-xs font-bold active:scale-95"
+              >
+                사용할래요!
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 쿠폰 선물 모달 */}
       {couponModalOpen && (
         <BottomSheet
           onClose={() => setCouponModalOpen(false)}
           onSubmit={handleAddCoupon}
+          disabled={submittingCoupon}
+          sheetClassName="max-h-[88dvh]"
           header={(requestClose) => (
             <div className="flex items-center justify-between px-5 pt-2 pb-2">
               <h3 className="font-bold text-base text-[#4A3B2C]">가족 쿠폰 선물하기 🎟️</h3>
@@ -361,7 +440,7 @@ export function WeekendTab() {
             </div>
           )}
         >
-          <div className="px-5 pt-2 modal-bottom-safe space-y-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-2 modal-bottom-safe space-y-4">
 
             <div>
               <label className="block text-xs font-bold text-[#7C6A58] mb-1.5">누구에게 줄까요?</label>

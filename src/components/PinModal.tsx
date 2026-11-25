@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Delete, Lock, ShieldCheck, X } from "lucide-react";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
 import { FamilyMember } from "@/types/family";
@@ -32,13 +32,22 @@ export default function PinModal({
   const [firstPin, setFirstPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        onClose();
+      }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      if (submitTimerRef.current !== null) {
+        window.clearTimeout(submitTimerRef.current);
+      }
+    };
   }, [onClose]);
 
   const getTitle = () => {
@@ -74,8 +83,11 @@ export default function PinModal({
       if (entered === member.pinCode) {
         if (mode === "verify") {
           setSubmitting(true);
-          await onSuccess();
-          setSubmitting(false);
+          try {
+            await onSuccess();
+          } finally {
+            setSubmitting(false);
+          }
         } else {
           setDigits("");
           setError(null);
@@ -99,8 +111,12 @@ export default function PinModal({
     if (step === "confirm-new") {
       if (entered === firstPin) {
         setSubmitting(true);
-        await onSuccess(entered);
-        setSubmitting(false);
+        try {
+          await onSuccess(entered);
+        } finally {
+          setSubmitting(false);
+          setDigits("");
+        }
       } else {
         setError("처음 입력한 번호와 달라요. 다시 설정해 주세요.");
         setFirstPin("");
@@ -116,7 +132,11 @@ export default function PinModal({
     const next = digits + num;
     setDigits(next);
     if (next.length === 4) {
-      window.setTimeout(() => {
+      if (submitTimerRef.current !== null) {
+        window.clearTimeout(submitTimerRef.current);
+      }
+      submitTimerRef.current = window.setTimeout(() => {
+        submitTimerRef.current = null;
         void handleComplete(next);
       }, 120);
     }
@@ -124,6 +144,10 @@ export default function PinModal({
 
   const handleBackspace = () => {
     if (submitting || digits.length === 0) return;
+    if (submitTimerRef.current !== null) {
+      window.clearTimeout(submitTimerRef.current);
+      submitTimerRef.current = null;
+    }
     setError(null);
     setDigits((prev) => prev.slice(0, -1));
   };

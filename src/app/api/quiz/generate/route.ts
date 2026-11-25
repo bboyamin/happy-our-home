@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+
+export const maxDuration = 60;
 import { HIGH_SCHOOL_QUIZZES } from "@/data/highSchoolQuizzes";
 
 export type SuneungSubject = "국어" | "영어" | "수학" | "한국사" | "탐구·상식" | "전 과목 종합";
@@ -110,9 +112,9 @@ async function callSolarForQuiz(prompt: string) {
 
   let lastErr = "";
   for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 22000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 28000);
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",
         headers: {
@@ -134,7 +136,6 @@ async function callSolarForQuiz(prompt: string) {
         }),
         signal: controller.signal,
       });
-      clearTimeout(timer);
 
       if (res.ok) {
         const data = await res.json();
@@ -145,6 +146,8 @@ async function callSolarForQuiz(prompt: string) {
       }
     } catch (e) {
       lastErr = `${model}:${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw new Error(lastErr || "SOLAR_FAILED");
@@ -304,7 +307,7 @@ function buildFallbackQuestions(subject: SuneungSubject, excludeList: string[]):
         ...MATH_FALLBACK_QUIZZES.map((q) => ({ ...q, id: `${q.id}-${Date.now()}` })),
       ];
 
-  const excludeSet = new Set(excludeList);
+  const excludeSet = new Set(excludeList.map((t) => t.slice(0, 24)));
   const fresh = pool.filter((q) => !excludeSet.has(q.question.slice(0, 24)));
   if (fresh.length >= 5) pool = fresh;
 

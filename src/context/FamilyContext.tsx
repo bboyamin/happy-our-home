@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import {
   AlbumItem,
   AnimalType,
@@ -299,7 +299,7 @@ interface FamilyContextValue {
     unlockAt?: string | null;
   }) => Promise<void>;
   togglePostcardLike: (id: string) => Promise<void>;
-  markPostcardsAsRead: (ids: string[]) => Promise<void>;
+  markPostcardsAsRead: (ids: string[]) => Promise<string[]>;
 
   wishes: WeekendWish[];
   addWish: (foodName: string, category: WeekendWish["category"], note?: string) => Promise<void>;
@@ -351,6 +351,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   const [albums, setAlbums] = useState<AlbumItem[]>([]);
   const [hasMoreAlbums, setHasMoreAlbums] = useState(false);
   const [loadingMoreAlbums, setLoadingMoreAlbums] = useState(false);
+  const albumLimitRef = useRef(60);
   const [lounge, setLounge] = useState<LoungeItem[]>(DEFAULT_LOUNGE_ITEMS);
   const [specialDdays, setSpecialDdays] = useState<SpecialDday[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -377,29 +378,48 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
     const sb = getSupabaseClient();
     if (!sb) return;
 
-    const [
-      memRes,
-      pokeRes,
-      pcRes,
-      wishRes,
-      packRes,
-      cpRes,
-      albRes,
-      cmtRes,
-      lngRes,
-      ddRes,
-    ] = await Promise.all([
-      sb.from("family_members").select("*"),
-      sb.from("pokes").select("*").order("created_at", { ascending: false }).limit(20),
-      sb.from("postcards").select("*").order("created_at", { ascending: false }).limit(50),
-      sb.from("weekend_wishes").select("*").order("created_at", { ascending: false }),
-      sb.from("packing_items").select("*").order("created_at", { ascending: false }),
-      sb.from("family_coupons").select("*").order("created_at", { ascending: false }),
-      sb.from("album_items").select("*").order("created_at", { ascending: false }).limit(60),
-      sb.from("album_comments").select("*").order("created_at", { ascending: true }),
-      sb.from("lounge_items").select("*").order("created_at", { ascending: false }).limit(40),
-      sb.from("special_ddays").select("*").order("target_date", { ascending: true }),
-    ]);
+    try {
+      const currentAlbumLimit = albumLimitRef.current;
+      const [
+        memRes,
+        pokeRes,
+        pcRes,
+        wishRes,
+        packRes,
+        cpRes,
+        albRes,
+        lngRes,
+        ddRes,
+      ] = await Promise.all([
+        sb.from("family_members").select("*"),
+        sb.from("pokes").select("*").order("created_at", { ascending: false }).limit(20),
+        sb.from("postcards").select("*").order("created_at", { ascending: false }).limit(50),
+        sb.from("weekend_wishes").select("*").order("created_at", { ascending: false }),
+        sb.from("packing_items").select("*").order("created_at", { ascending: false }),
+        sb.from("family_coupons").select("*").order("created_at", { ascending: false }),
+        sb
+          .from("album_items")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(currentAlbumLimit),
+        sb
+          .from("lounge_items")
+          .select("*")
+          .neq("kind", "daily_flashcard")
+          .order("created_at", { ascending: false })
+          .limit(40),
+        sb.from("special_ddays").select("*").order("target_date", { ascending: true }),
+      ]);
+
+      const albumIds = (albRes.data || []).map((al) => al.id);
+      const cmtRes =
+        albumIds.length > 0
+          ? await sb
+              .from("album_comments")
+              .select("*")
+              .in("album_id", albumIds)
+              .order("created_at", { ascending: true })
+          : { data: [] as Record<string, unknown>[] };
 
     if (memRes.data && memRes.data.length > 0) {
       const order: MemberId[] = ["dad", "mom", "son", "daughter"];
@@ -514,7 +534,14 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
     if (albRes.data) {
       const commentsByAlbum: Record<string, AlbumItem["comments"]> = {};
-      (cmtRes.data || []).forEach((cm) => {
+      (cmtRes.data || []).forEach((rawCm) => {
+        const cm = rawCm as {
+          id: string;
+          album_id: string;
+          member_id: MemberId;
+          content: string;
+          created_at: string;
+        };
         if (!commentsByAlbum[cm.album_id]) commentsByAlbum[cm.album_id] = [];
         commentsByAlbum[cm.album_id].push({
           id: cm.id,
@@ -540,7 +567,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           createdAt: al.created_at,
         }))
       );
-      setHasMoreAlbums(albRes.data.length >= 60);
+      setHasMoreAlbums(albRes.data.length >= currentAlbumLimit);
     }
 
     if (lngRes.data && lngRes.data.length > 0) {
@@ -586,6 +613,9 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (expiredIds.length > 0) {
         void sb.from("special_ddays").delete().in("id", expiredIds);
       }
+    }
+    } catch {
+      // 오프라인 등 일시적 조회 오류 무시
     }
   }, []);
 
@@ -781,21 +811,35 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (!currentMemberId || score <= 0) return;
       const cur = members.find((m) => m.id === currentMemberId);
       if (cur && (cur.blockBlastBest || 0) >= score) return;
-      const nextStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
 
+      const sb = getSupabaseClient();
+      let latestBest = cur?.blockBlastBest || 0;
+      let latestStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+
+      if (sb) {
+        const { data: row } = await sb
+          .from("family_members")
+          .select("custom_dday_label")
+          .eq("id", currentMemberId)
+          .single();
+        if (row) {
+          const meta = parseMemberMeta(row.custom_dday_label);
+          latestBest = Math.max(latestBest, meta.blockBlastBest || 0);
+          latestStats = meta.quizStats;
+        }
+      }
+
+      const finalBest = Math.max(latestBest, score);
       setMembers((prev) =>
         prev.map((m) =>
-          m.id === currentMemberId
-            ? { ...m, blockBlastBest: Math.max(m.blockBlastBest || 0, score) }
-            : m
+          m.id === currentMemberId ? { ...m, blockBlastBest: finalBest, quizStats: latestStats } : m
         )
       );
 
-      const sb = getSupabaseClient();
-      if (sb) {
+      if (sb && finalBest > latestBest) {
         await sb
           .from("family_members")
-          .update({ custom_dday_label: serializeMemberMeta(score, nextStats) })
+          .update({ custom_dday_label: serializeMemberMeta(finalBest, latestStats) })
           .eq("id", currentMemberId);
       }
     },
@@ -814,18 +858,31 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       }
 
       const cur = members.find((m) => m.id === currentMemberId);
-      const prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      const sb = getSupabaseClient();
+
+      // DB 최신 메타데이터를 먼저 읽어 동시 갱신 시 포인트/최고점수 덮어쓰기 방지
+      let latestBest = cur?.blockBlastBest || 0;
+      let prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      if (sb) {
+        const { data: row } = await sb
+          .from("family_members")
+          .select("custom_dday_label")
+          .eq("id", currentMemberId)
+          .single();
+        if (row) {
+          const meta = parseMemberMeta(row.custom_dday_label);
+          latestBest = meta.blockBlastBest || 0;
+          prevStats = meta.quizStats;
+        }
+      }
+
       const todayYmd = toYmd(getKstNow());
       const prevDaily = prevStats.dailyDate === todayYmd ? prevStats.dailyEarned : 0;
 
       const DAILY_CAP = 240;
+      const isPerfect = result.total >= 3 && result.correct === result.total;
       const basePts = result.correct * 15;
-      const bonusPts =
-        result.correct === result.total && result.total >= 5
-          ? 45
-          : result.correct >= 4 && result.total >= 5
-          ? 15
-          : 0;
+      const bonusPts = isPerfect ? 45 : result.correct >= 4 && result.total >= 5 ? 15 : 0;
       const rawEarned = basePts + bonusPts;
       const allowedEarned = Math.max(0, Math.min(rawEarned, DAILY_CAP - prevDaily));
       const dailyLimitReached = prevDaily + allowedEarned >= DAILY_CAP && rawEarned > allowedEarned;
@@ -844,29 +901,29 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         totalEarned: prevStats.totalEarned + allowedEarned,
         totalSolved: prevStats.totalSolved + result.total,
         totalCorrect: prevStats.totalCorrect + result.correct,
-        perfectRounds:
-          prevStats.perfectRounds + (result.correct === result.total && result.total >= 5 ? 1 : 0),
+        perfectRounds: prevStats.perfectRounds + (isPerfect ? 1 : 0),
         dailyDate: todayYmd,
         dailyEarned: prevDaily + allowedEarned,
         recent: [entry, ...(prevStats.recent || [])].slice(0, 5),
       };
 
       setMembers((prev) =>
-        prev.map((m) => (m.id === currentMemberId ? { ...m, quizStats: nextStats } : m))
+        prev.map((m) =>
+          m.id === currentMemberId ? { ...m, blockBlastBest: latestBest, quizStats: nextStats } : m
+        )
       );
 
-      const sb = getSupabaseClient();
       if (sb) {
         await sb
           .from("family_members")
           .update({
-            custom_dday_label: serializeMemberMeta(cur?.blockBlastBest || 0, nextStats),
+            custom_dday_label: serializeMemberMeta(latestBest, nextStats),
           })
           .eq("id", currentMemberId);
       }
 
-      // 5/5 만점 달성 시 부모님에게 축하 알림 발송
-      if (result.correct === result.total && result.total >= 5 && cur) {
+      // 만점 달성 시 부모님에게 축하 알림 발송
+      if (isPerfect && cur) {
         for (const parentId of ["dad", "mom"] as MemberId[]) {
           void sendFamilyPush({
             title: "수능 퀴즈 만점 달성! 🏆",
@@ -887,15 +944,31 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       if (!currentMemberId || (currentMemberId !== "son" && currentMemberId !== "daughter")) {
         return 0;
       }
-      if (typeof window !== "undefined") {
-        const key = `happy_home_fc_bonus_${currentMemberId}_${dateYmd}`;
-        if (localStorage.getItem(key)) return 0;
-        localStorage.setItem(key, "1");
+      const bonusKey = `happy_home_fc_bonus_${currentMemberId}_${dateYmd}`;
+      if (typeof window !== "undefined" && localStorage.getItem(bonusKey)) {
+        return 0;
       }
 
       const cur = members.find((m) => m.id === currentMemberId);
-      const prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      const sb = getSupabaseClient();
+      let latestBest = cur?.blockBlastBest || 0;
+      let prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+
+      if (sb) {
+        const { data: row } = await sb
+          .from("family_members")
+          .select("custom_dday_label")
+          .eq("id", currentMemberId)
+          .single();
+        if (row) {
+          const meta = parseMemberMeta(row.custom_dday_label);
+          latestBest = meta.blockBlastBest || 0;
+          prevStats = meta.quizStats;
+        }
+      }
+
       const bonus = 5;
+      const nowIso = new Date().toISOString();
       const nextStats: QuizStats = {
         ...prevStats,
         points: prevStats.points + bonus,
@@ -907,33 +980,43 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
             correct: 1,
             total: 1,
             earnedPoints: bonus,
-            playedAt: new Date().toISOString(),
+            playedAt: nowIso,
           },
           ...(prevStats.recent || []),
         ].slice(0, 5),
       };
 
-      const nowIso = new Date().toISOString();
-      setMembers((prev) =>
-        prev.map((m) =>
-          m.id === currentMemberId ? { ...m, quizStats: nextStats, updatedAt: nowIso } : m
-        )
-      );
-
-      const sb = getSupabaseClient();
       if (sb) {
-        await sb
+        const { error } = await sb
           .from("family_members")
           .update({
-            custom_dday_label: serializeMemberMeta(cur?.blockBlastBest || 0, nextStats),
+            custom_dday_label: serializeMemberMeta(latestBest, nextStats),
             updated_at: nowIso,
           })
           .eq("id", currentMemberId);
+        if (error) {
+          showToast("포인트 적립 중 일시 오류가 발생했어요. 다시 시도해 주세요.");
+          return 0;
+        }
       }
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(bonusKey, "1");
+        } catch {}
+      }
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === currentMemberId
+            ? { ...m, blockBlastBest: latestBest, quizStats: nextStats, updatedAt: nowIso }
+            : m
+        )
+      );
 
       return bonus;
     },
-    [currentMemberId, members]
+    [currentMemberId, members, showToast]
   );
 
   const redeemQuizReward = useCallback(
@@ -947,7 +1030,23 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
       const cur = members.find((m) => m.id === currentMemberId);
-      const prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+      const sb = getSupabaseClient();
+      let latestBest = cur?.blockBlastBest || 0;
+      let prevStats: QuizStats = cur?.quizStats || { ...DEFAULT_QUIZ_STATS, recent: [] };
+
+      if (sb) {
+        const { data: row } = await sb
+          .from("family_members")
+          .select("custom_dday_label")
+          .eq("id", currentMemberId)
+          .single();
+        if (row) {
+          const meta = parseMemberMeta(row.custom_dday_label);
+          latestBest = meta.blockBlastBest || 0;
+          prevStats = meta.quizStats;
+        }
+      }
+
       if (prevStats.points < reward.cost) {
         showToast("포인트가 아직 부족해요!");
         return false;
@@ -957,10 +1056,6 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         ...prevStats,
         points: prevStats.points - reward.cost,
       };
-
-      setMembers((prev) =>
-        prev.map((m) => (m.id === currentMemberId ? { ...m, quizStats: nextStats } : m))
-      );
 
       const newCoupon: FamilyCoupon = {
         id: makeUid(),
@@ -973,17 +1068,20 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         usedAt: null,
         createdAt: new Date().toISOString(),
       };
-      setCoupons((prev) => [newCoupon, ...prev]);
 
-      const sb = getSupabaseClient();
       if (sb) {
-        await sb
+        const { error: ptErr } = await sb
           .from("family_members")
           .update({
-            custom_dday_label: serializeMemberMeta(cur?.blockBlastBest || 0, nextStats),
+            custom_dday_label: serializeMemberMeta(latestBest, nextStats),
           })
           .eq("id", currentMemberId);
-        await sb.from("family_coupons").insert({
+        if (ptErr) {
+          showToast("포인트 차감 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.");
+          return false;
+        }
+
+        const { error: cpErr } = await sb.from("family_coupons").insert({
           id: newCoupon.id,
           from_id: newCoupon.fromId,
           to_id: newCoupon.toId,
@@ -991,7 +1089,25 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           emoji: newCoupon.emoji,
           description: newCoupon.description,
         });
+        if (cpErr) {
+          // 쿠폰 발급 실패 시 포인트 복구
+          await sb
+            .from("family_members")
+            .update({
+              custom_dday_label: serializeMemberMeta(latestBest, prevStats),
+            })
+            .eq("id", currentMemberId);
+          showToast("쿠폰 발급 중 오류가 발생해 포인트를 복구했어요. 다시 시도해 주세요.");
+          return false;
+        }
       }
+
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.id === currentMemberId ? { ...m, blockBlastBest: latestBest, quizStats: nextStats } : m
+        )
+      );
+      setCoupons((prev) => [newCoupon, ...prev]);
 
       showToast(`'${reward.title}' 쿠폰이 쿠폰북에 발급됐어요! 🎟️`);
       for (const parentId of ["dad", "mom"] as MemberId[]) {
@@ -1146,8 +1262,8 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
   );
 
   const markPostcardsAsRead = useCallback(
-    async (ids: string[]) => {
-      if (!currentMemberId || ids.length === 0) return;
+    async (ids: string[]): Promise<string[]> => {
+      if (!currentMemberId || ids.length === 0) return [];
       const uniqueIds = Array.from(new Set(ids));
 
       // 1) 즉시 UI 낙관적 업데이트
@@ -1160,38 +1276,48 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         })
       );
 
-      // 2) Supabase 동시 읽음 안전 병합 저장
+      // 2) Supabase 동시 읽음 병렬 안전 병합 저장
       const sb = getSupabaseClient();
-      if (!sb) return;
+      if (!sb) return [];
 
-      for (const id of uniqueIds) {
-        try {
-          const { data: latest, error: readErr } = await sb
-            .from("postcards")
-            .select("read_by")
-            .eq("id", id)
-            .single();
-          if (readErr) continue;
+      const failedIds: string[] = [];
+      await Promise.allSettled(
+        uniqueIds.map(async (id) => {
+          try {
+            const { data: latest, error: readErr } = await sb
+              .from("postcards")
+              .select("read_by")
+              .eq("id", id)
+              .single();
+            if (readErr) {
+              failedIds.push(id);
+              return;
+            }
 
-          const baseReadBy: MemberId[] = Array.isArray(latest?.read_by)
-            ? (latest.read_by as MemberId[])
-            : [];
-          if (baseReadBy.includes(currentMemberId)) continue;
+            const baseReadBy: MemberId[] = Array.isArray(latest?.read_by)
+              ? (latest.read_by as MemberId[])
+              : [];
+            if (baseReadBy.includes(currentMemberId)) return;
 
-          const mergedReadBy: MemberId[] = [...baseReadBy, currentMemberId];
-          const { error: updErr } = await sb
-            .from("postcards")
-            .update({ read_by: mergedReadBy })
-            .eq("id", id);
-          if (!updErr) {
+            const mergedReadBy: MemberId[] = [...baseReadBy, currentMemberId];
+            const { error: updErr } = await sb
+              .from("postcards")
+              .update({ read_by: mergedReadBy })
+              .eq("id", id);
+            if (updErr) {
+              failedIds.push(id);
+              return;
+            }
             setPostcards((prev) =>
               prev.map((c) => (c.id === id ? { ...c, readBy: mergedReadBy } : c))
             );
+          } catch {
+            failedIds.push(id);
           }
-        } catch {
-          // read_by 컬럼 미적용 등 일시적 오류 무시
-        }
-      }
+        })
+      );
+
+      return failedIds;
     },
     [currentMemberId]
   );
@@ -1481,7 +1607,9 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
       setAlbums((prev) => {
         const existingIds = new Set(prev.map((p) => p.id));
-        return [...prev, ...mapped.filter((m) => !existingIds.has(m.id))];
+        const merged = [...prev, ...mapped.filter((m) => !existingIds.has(m.id))];
+        albumLimitRef.current = Math.max(albumLimitRef.current, merged.length);
+        return merged;
       });
       setHasMoreAlbums(moreRows.length >= 60);
     } finally {

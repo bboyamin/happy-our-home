@@ -281,6 +281,7 @@ input[type="time"] {
   position: relative;
   width: 100%;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -291,6 +292,7 @@ input[type="time"] {
 .flip-card-face {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  transform: rotateY(0deg);
 }
 
 .flip-card-back {

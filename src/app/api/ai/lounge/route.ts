@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export const maxDuration = 60;
+
 interface ChatMsg {
   role: "system" | "user" | "assistant";
   content: string;
@@ -16,17 +18,17 @@ async function callUpstageWithFallback(messages: ChatMsg[], maxTokens = 1400, te
     throw new Error("SOLAR_API_KEY 환경변수가 설정되지 않았습니다.");
   }
 
-  const preferred = process.env.SOLAR_MODEL || "solar-pro2";
+  const preferred = process.env.SOLAR_MODEL || "solar-pro4";
   // 설정된 모델 우선 시도, 계정 권한/모델명에 따라 자동 폴백
   const candidates = Array.from(
-    new Set([preferred, "solar-pro2", "solar-pro", "solar-pro4", "solar-mini", "solar-mini4"])
+    new Set([preferred, "solar-pro4", "solar-pro2", "solar-pro", "solar-mini4", "solar-mini"])
   );
 
   let lastError = "";
   for (const model of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 25000);
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",
         headers: {
@@ -41,7 +43,6 @@ async function callUpstageWithFallback(messages: ChatMsg[], maxTokens = 1400, te
         }),
         signal: controller.signal,
       });
-      clearTimeout(timer);
 
       if (res.ok) {
         const data = await res.json();
@@ -54,6 +55,8 @@ async function callUpstageWithFallback(messages: ChatMsg[], maxTokens = 1400, te
       }
     } catch (err) {
       lastError = `${model}: ${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

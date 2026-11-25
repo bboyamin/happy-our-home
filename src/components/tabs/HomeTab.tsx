@@ -159,6 +159,7 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
     specialDdays,
     addSpecialDday,
     deleteSpecialDday,
+    showToast,
   } = useFamily();
 
   const [pokeTarget, setPokeTarget] = useState<FamilyMember | null>(null);
@@ -182,17 +183,24 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
 
   const markPokesSeen = () => {
     if (!currentMemberId || typeof window === "undefined") return;
-    const now = new Date().toISOString();
-    localStorage.setItem(`happy_home_seen_poke_${currentMemberId}`, now);
-    setLastSeenPokeAt(now);
+    const latestIncomingMs = myReceivedPokes.reduce((max, p) => {
+      const t = Date.parse(p.createdAt);
+      return Number.isNaN(t) ? max : Math.max(max, t);
+    }, 0);
+    const seenIso = new Date(Math.max(Date.now(), latestIncomingMs + 1)).toISOString();
+    localStorage.setItem(`happy_home_seen_poke_${currentMemberId}`, seenIso);
+    setLastSeenPokeAt(seenIso);
   };
 
   const myReceivedPokes = currentMemberId
     ? pokes.filter((p) => p.toId === currentMemberId)
     : [];
-  const unreadMyPokes = myReceivedPokes.filter(
-    (p) => !lastSeenPokeAt || p.createdAt > lastSeenPokeAt
-  );
+  const lastSeenMs = lastSeenPokeAt ? Date.parse(lastSeenPokeAt) : 0;
+  const unreadMyPokes = myReceivedPokes.filter((p) => {
+    if (!lastSeenPokeAt || Number.isNaN(lastSeenMs)) return true;
+    const t = Date.parse(p.createdAt);
+    return Number.isNaN(t) ? p.createdAt > lastSeenPokeAt : t > lastSeenMs;
+  });
   const pokeActions = pokeTarget ? getPokeActions(currentMemberId, pokeTarget.id) : [];
 
   // 지난 D-Day는 제외하고 오늘·다가오는 D-Day만 가까운 순으로 정렬
@@ -210,14 +218,25 @@ export function HomeTab({ onOpenProfileEdit }: HomeTabProps) {
     setDdayModalOpen(true);
   };
 
+  const [submittingDday, setSubmittingDday] = useState(false);
+
   const handleAddSpecialDday = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newDdayTitle.trim() || !newDdayDate) return;
-    await addSpecialDday(newDdayTitle, newDdayDate, newDdayEmoji, newDdayOwner);
-    setNewDdayTitle("");
-    setNewDdayDate("");
-    setNewDdayEmoji("🎉");
-    setDdayModalOpen(false);
+    if (submittingDday || !newDdayTitle.trim() || !newDdayDate) return;
+    if (newDdayDate < todayYmd) {
+      showToast("오늘 또는 다가오는 날짜를 선택해 주세요! 📅");
+      return;
+    }
+    setSubmittingDday(true);
+    try {
+      await addSpecialDday(newDdayTitle, newDdayDate, newDdayEmoji, newDdayOwner);
+      setNewDdayTitle("");
+      setNewDdayDate("");
+      setNewDdayEmoji("🎉");
+      setDdayModalOpen(false);
+    } finally {
+      setSubmittingDday(false);
+    }
   };
 
   const triggerDdayBurst = (id: string) => {

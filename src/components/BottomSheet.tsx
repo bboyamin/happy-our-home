@@ -52,6 +52,21 @@ export default function BottomSheet({
     currentY: 0,
   });
 
+  const onCloseRef = useRef(onClose);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
   const requestClose = useCallback(() => {
     if (disabled || closingRef.current) return;
     closingRef.current = true;
@@ -69,10 +84,11 @@ export default function BottomSheet({
       backdrop.style.opacity = "0";
     }
 
-    window.setTimeout(() => {
-      onClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onCloseRef.current();
     }, 210);
-  }, [disabled, onClose]);
+  }, [disabled]);
 
   // ESC 키로 닫기 및 뒷배경 스크롤 잠금
   useEffect(() => {
