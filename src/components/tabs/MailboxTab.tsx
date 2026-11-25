@@ -139,7 +139,7 @@ export function MailboxTab({
   const [expandedReadCardId, setExpandedReadCardId] = useState<string | null>(null);
   const markedReadKeysRef = useRef<Set<string>>(new Set());
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
-  const shouldScrollBottomRef = useRef(true);
+  const autoScrollUntilRef = useRef<number>(Date.now() + 3500);
 
   // 프로필 전환 시 해당 프로필이 마지막으로 선택했던 우체통 필터 복원
   useEffect(() => {
@@ -159,7 +159,7 @@ export function MailboxTab({
   }, [currentMemberId]);
 
   const updateFilterTarget = (next: MemberId | "all") => {
-    shouldScrollBottomRef.current = true;
+    autoScrollUntilRef.current = Date.now() + 3500;
     setFilterTarget(next);
     setVisiblePostcardCount(8);
     setExpandedReadCardId(null);
@@ -175,7 +175,7 @@ export function MailboxTab({
     if (!requestedFilter || !currentMemberId) return;
     const target = requestedFilter.target;
     if (target === "all" || target !== currentMemberId) {
-      shouldScrollBottomRef.current = true;
+      autoScrollUntilRef.current = Date.now() + 4000;
       setFilterTarget(target);
       setVisiblePostcardCount(8);
       if (typeof window !== "undefined") {
@@ -310,15 +310,14 @@ export function MailboxTab({
     }
   }, [currentMemberId, latestSlice, markPostcardsAsRead]);
 
-  // 대화방 진입·전환·새 쪽지 발송 시 최신 쪽지(하단)로 부드럽게 자동 스크롤
+  // 대화방 진입·전환·알림 이동·새 쪽지 발송 시(비동기 데이터 갱신 포함) 최신 쪽지 하단으로 자동 스크롤
   const latestCardId = chronologicalPostcards[chronologicalPostcards.length - 1]?.id || "";
   useEffect(() => {
-    if (!shouldScrollBottomRef.current) return;
+    if (Date.now() > autoScrollUntilRef.current) return;
     if (chronologicalPostcards.length === 0) return;
-    shouldScrollBottomRef.current = false;
     const timer = window.setTimeout(() => {
       chatBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }, 80);
+    }, 100);
     return () => window.clearTimeout(timer);
   }, [filterTarget, latestCardId, chronologicalPostcards.length]);
 
@@ -344,7 +343,7 @@ export function MailboxTab({
 
     setSubmittingCompose(true);
     try {
-      shouldScrollBottomRef.current = true;
+      autoScrollUntilRef.current = Date.now() + 3500;
       await addPostcard({
         toId,
         paperColor,
@@ -367,7 +366,7 @@ export function MailboxTab({
     if (filterTarget === "all" || !quickText.trim() || sendingQuick) return;
     setSendingQuick(true);
     try {
-      shouldScrollBottomRef.current = true;
+      autoScrollUntilRef.current = Date.now() + 3500;
       await addPostcard({
         toId: filterTarget,
         paperColor,
@@ -499,7 +498,7 @@ export function MailboxTab({
               <button
                 type="button"
                 onClick={() => {
-                  shouldScrollBottomRef.current = false;
+                  autoScrollUntilRef.current = 0;
                   setVisiblePostcardCount((c) => c + 8);
                 }}
                 className="px-4 py-1.5 rounded-full bg-[#FFFDF9] border border-[#E2D4C0] text-[11.5px] font-bold text-[#6E5C49] shadow-2xs active:scale-95 transition-transform"

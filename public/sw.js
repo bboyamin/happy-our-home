@@ -1,8 +1,11 @@
-const CACHE_NAME = "happy-our-home-v10";
+const CACHE_NAME = "happy-our-home-v11";
 const NAV_CACHE_NAME = "happy-home-nav-v1";
 const NAV_IDB_NAME = "happy-home-nav-db";
 const NAV_IDB_STORE = "nav";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
+
+// SW 메모리에 최근 클릭된 알림 목적지 보관 (iOS IDB/Cache 지연·누락 대비 0ms 즉시 응답)
+let lastClickedNav = null;
 
 function savePendingNavIdb(payload) {
   return new Promise((resolve) => {
@@ -120,6 +123,28 @@ self.addEventListener("push", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  const msg = event.data;
+  if (!msg || typeof msg !== "object") return;
+
+  if (msg.type === "CONSUME_PENDING_NAV") {
+    if (lastClickedNav && Date.now() - lastClickedNav.ts < 90000) {
+      const payload = lastClickedNav;
+      lastClickedNav = null;
+      try {
+        if (event.source && "postMessage" in event.source) {
+          event.source.postMessage(payload);
+        }
+      } catch {}
+    }
+    return;
+  }
+
+  if (msg.type === "CLEAR_PENDING_NAV") {
+    lastClickedNav = null;
+  }
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || "/";
@@ -140,9 +165,10 @@ self.addEventListener("notificationclick", (event) => {
     ts,
   };
 
+  lastClickedNav = navPayload;
   const pendingNavUrl = new URL("/__pending_nav__", self.location.origin).href;
 
-  // iOS WebKit에서 openWindow/navigate의 user gesture를 잃지 않도록
+  // iOS WebKit에서 openWindow의 user gesture를 잃지 않도록
   // IndexedDB·Cache 저장은 기다리지 않고 병렬 실행
   const persistPromise = Promise.allSettled([
     savePendingNavIdb(navPayload),
@@ -163,34 +189,51 @@ self.addEventListener("notificationclick", (event) => {
       includeUncontrolled: true,
     });
 
-    const sameOriginClient =
-      clients.find((c) => c.url && c.url.startsWith(self.location.origin)) || clients[0];
+    const sameOriginClients = clients.filter(
+      (c) => c.url && c.url.startsWith(self.location.origin)
+    );
+    // 앱이 지금 당장 화면에 켜져 있는(포그라운드) 경우에만 postMessage로 즉시 전환
+    const visibleClient = sameOriginClients.find((c) => c.visibilityState === "visible");
 
-    if (sameOriginClient) {
-      // 1) 이미 열려 있는 창을 앞으로 가져오기 (navigate()는 iOS PWA에서 쿼리 유실 리로드를 유발하므로 호출하지 않음)
+    if (visibleClient) {
       try {
-        if ("focus" in sameOriginClient) {
-          await sameOriginClient.focus();
+        if ("focus" in visibleClient) {
+          await visibleClient.focus();
         }
       } catch {}
-
-      // 2) 포커스 직후 + 깨어남 지연 대비 다중 postMessage 전달 (Cache/IndexedDB와 함께 100% 수신 보장)
       try {
-        sameOriginClient.postMessage(navPayload);
+        visibleClient.postMessage(navPayload);
       } catch {}
-
-      for (const delay of [250, 700, 1400]) {
-        await new Promise((r) => setTimeout(r, delay));
-        try {
-          sameOriginClient.postMessage(navPayload);
-        } catch {}
-      }
       return;
     }
 
-    // 앱이 완전히 종료되어 열려있는 창이 없을 때: 쿼리 포함 URL로 즉시 열기
+    // 백그라운드·잠금화면·완전 종료 상태에서는 iOS PWA에서 가장 확실한 openWindow(쿼리 포함 URL) 우선 실행
     if (self.clients.openWindow) {
-      await self.clients.openWindow(parsedUrl.href);
+      try {
+        const opened = await self.clients.openWindow(parsedUrl.href);
+        if (opened) {
+          try {
+            opened.postMessage(navPayload);
+          } catch {}
+          return;
+        }
+      } catch {}
+    }
+
+    // openWindow가 제한된 환경에서만 기존 창 포커스 + 다중 postMessage 폴백
+    const fallbackClient = sameOriginClients[0] || clients[0];
+    if (fallbackClient) {
+      try {
+        if ("focus" in fallbackClient) {
+          await fallbackClient.focus();
+        }
+      } catch {}
+      for (const delay of [0, 250, 700, 1400]) {
+        if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+        try {
+          fallbackClient.postMessage(navPayload);
+        } catch {}
+      }
     }
   })();
 

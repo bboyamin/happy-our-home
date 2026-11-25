@@ -442,9 +442,14 @@ export function AppShell() {
     [refreshData]
   );
 
-  // 앱이 준비되고 해당 탭이 실제로 렌더링된 뒤 목표 섹션(받은 엽서 / 쿠폰북 / D-Day / 마음)으로 정확히 스크롤
+  // 앱이 준비되고 해당 탭이 실제로 렌더링된 뒤 목표 섹션(쿠폰북 / D-Day / 마음)으로 정확히 스크롤
+  // (우체통 채팅방은 MailboxTab이 최신 메시지 하단으로 자동 스크롤하므로 상단 스크롤 건너뜀)
   useEffect(() => {
     if (!ready || !currentMember || !pendingSection) return;
+    if (activeTab === "mailbox" && pendingSection === "postcards") {
+      setPendingSection(null);
+      return;
+    }
     const scrollToEl = () => {
       const el = document.getElementById(`section-${pendingSection}`);
       if (el) {
@@ -479,6 +484,27 @@ export function AppShell() {
           })
           .catch(() => {});
       }
+      if ("serviceWorker" in navigator) {
+        try {
+          navigator.serviceWorker.controller?.postMessage({ type: "CLEAR_PENDING_NAV" });
+        } catch {}
+      }
+    };
+
+    const requestPendingNavFromSw = () => {
+      if (!("serviceWorker" in navigator)) return;
+      try {
+        if (navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({ type: "CONSUME_PENDING_NAV" });
+        } else {
+          navigator.serviceWorker
+            .getRegistration()
+            .then((reg) => {
+              reg?.active?.postMessage({ type: "CONSUME_PENDING_NAV" });
+            })
+            .catch(() => {});
+        }
+      } catch {}
     };
 
     const applyNavPayload = (data: PendingNavPayload) => {
@@ -558,9 +584,13 @@ export function AppShell() {
     };
     const schedulePendingChecks = () => {
       clearPendingCheckTimers();
+      requestPendingNavFromSw();
       void consumePendingNavFromStores();
       pendingCheckTimers = [250, 600, 1200, 2000].map((delay) =>
-        window.setTimeout(() => void consumePendingNavFromStores(), delay)
+        window.setTimeout(() => {
+          requestPendingNavFromSw();
+          void consumePendingNavFromStores();
+        }, delay)
       );
     };
 
@@ -622,6 +652,7 @@ export function AppShell() {
     // 앱이 화면에 열려 있을 때만(백그라운드/종료 시 완전 정지) 1.5초 간격으로 초경량 Cache 1줄만 확인
     const pollPendingTimer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
+        requestPendingNavFromSw();
         void consumePendingNavFromCacheOnly();
       }
     }, 1500);
