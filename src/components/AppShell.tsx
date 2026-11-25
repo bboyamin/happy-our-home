@@ -530,6 +530,14 @@ export function AppShell() {
       schedulePendingChecks();
     };
 
+    // iOS에서 알림 배너/알림센터 탭 시 visibilitychange·focus·postMessage가 모두 누락되는 경우 대비:
+    // 화면이 켜져 있는 동안만 초경량 로컬 IndexedDB/Cache를 800ms 간격으로 확인 (네트워크 호출 0, 데이터 없을 시 리렌더 0)
+    const pollPendingTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void consumePendingNavFromStores();
+      }
+    }, 800);
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", handleSwMessage);
     }
@@ -539,6 +547,7 @@ export function AppShell() {
     window.addEventListener("pageshow", handlePageShow);
 
     return () => {
+      window.clearInterval(pollPendingTimer);
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", handleSwMessage);
       }
