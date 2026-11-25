@@ -1154,8 +1154,19 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           prev.map((c) => (c.id === id ? { ...c, likes: mergedLikes } : c))
         );
       }
+
+      // 다른 가족이 쓴 엽서에 새로 공감을 눌렀을 때 보낸 사람에게 푸시 알림
+      if (!exists && target.fromId !== currentMemberId) {
+        const liker = getMember(currentMemberId);
+        void sendFamilyPush({
+          title: `❤️ ${liker.name}님이 내 엽서에 공감했어요`,
+          message: `"${clipText(target.message, 70)}"`,
+          targetMemberId: target.fromId,
+          url: "/?tab=mailbox&section=postcards",
+        });
+      }
     },
-    [currentMemberId, postcards]
+    [currentMemberId, getMember, postcards]
   );
 
   const markPostcardsAsRead = useCallback(

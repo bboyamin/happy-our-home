@@ -635,14 +635,41 @@ export function MailboxTab() {
                         <button
                           type="button"
                           onClick={() => togglePostcardLike(card.id)}
-                          className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] border transition-colors active:scale-95 ${
-                            liked
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] border transition-colors active:scale-95 ${
+                            card.likes.length > 0
                               ? "bg-[#FCE5E3] border-[#F0B4AC] text-[#C95B4A] font-bold"
                               : "bg-[#FFFDF9] border-[#E5D9C8] text-[#9A8875]"
                           }`}
+                          title={
+                            card.likes.length > 0
+                              ? `공감: ${card.likes.map((id) => getMember(id).name).join(", ")}`
+                              : "공감 누르기"
+                          }
                         >
-                          <Heart className={`w-3 h-3 ${liked ? "fill-current" : ""}`} />
-                          {card.likes.length > 0 ? card.likes.length : "공감"}
+                          <Heart
+                            className={`w-3 h-3 ${card.likes.length > 0 ? "fill-current" : ""}`}
+                          />
+                          {card.likes.length > 0 ? (
+                            <>
+                              <span className="inline-flex items-center -space-x-1">
+                                {card.likes.map((lid) => {
+                                  const lm = getMember(lid);
+                                  return (
+                                    <AnimalAvatar
+                                      key={lid}
+                                      animalType={lm.animalType}
+                                      avatarUrl={lm.avatarUrl}
+                                      size={15}
+                                      className="ring-1 ring-white"
+                                    />
+                                  );
+                                })}
+                              </span>
+                              <span>{card.likes.length}</span>
+                            </>
+                          ) : (
+                            <span>공감</span>
+                          )}
                         </button>
                         {!isMine && !isLocked && (
                           <button
