@@ -55,12 +55,20 @@ export function MailboxTab() {
   const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
   const [visiblePostcardCount, setVisiblePostcardCount] = useState(5);
+  const [filterTarget, setFilterTarget] = useState<MemberId | "all">("all");
   const [expandedReadCardId, setExpandedReadCardId] = useState<string | null>(null);
   const markedReadKeysRef = useRef<Set<string>>(new Set());
 
+  // 프로필 전환 시 우체통 필터 초기화
+  useEffect(() => {
+    setFilterTarget("all");
+    setVisiblePostcardCount(5);
+  }, [currentMemberId]);
+
   const openNewCompose = () => {
     setReplyTarget(null);
-    setToId(null);
+    // 1:1 가족 필터를 보고 있을 때는 해당 가족을 자동 선택, 전체 모드에서는 미선택 유지
+    setToId(filterTarget === "all" ? null : filterTarget);
     setRecipientError(false);
     setComposeOpen(true);
   };
@@ -79,15 +87,40 @@ export function MailboxTab() {
     setRecipientError(false);
   };
 
-  // 나에게 온 엽서, 내가 보낸 엽서, 가족 모두에게 보낸 엽서만 표시
-  const visiblePostcards = postcards.filter(
+  // 나에게 온 엽서, 내가 보낸 엽서, 가족 모두에게 보낸 엽서만 접근 가능
+  const accessiblePostcards = postcards.filter(
     (card) =>
       card.toId === "all" ||
       card.toId === currentMemberId ||
       card.fromId === currentMemberId
   );
+
+  // 선택된 가족(1:1 비밀 엽서만) 또는 전체 필터 적용
+  const visiblePostcards =
+    filterTarget === "all"
+      ? accessiblePostcards
+      : accessiblePostcards.filter(
+          (card) =>
+            (card.fromId === currentMemberId && card.toId === filterTarget) ||
+            (card.fromId === filterTarget && card.toId === currentMemberId)
+        );
+
   const shownPostcards = visiblePostcards.slice(0, visiblePostcardCount);
   const remainingPostcards = Math.max(0, visiblePostcards.length - shownPostcards.length);
+  const otherMembers = members.filter((m) => m.id !== currentMemberId);
+
+  const getUnreadPrivateCountFrom = (memberId: MemberId) => {
+    if (!currentMemberId) return 0;
+    const now = Date.now();
+    return accessiblePostcards.filter((card) => {
+      if (card.fromId !== memberId || card.toId !== currentMemberId) return false;
+      const isLockedCapsule =
+        Boolean(card.unlockAt) && new Date(card.unlockAt!).getTime() > now;
+      if (isLockedCapsule) return false;
+      const readBySafe = Array.isArray(card.readBy) ? card.readBy : [];
+      return !readBySafe.includes(currentMemberId);
+    }).length;
+  };
 
   // 우체통에 표시된 엽서 중 내가 받은 미열람 엽서를 자동 읽음 처리 (잠긴 타임캡슐 제외)
   useEffect(() => {
@@ -306,28 +339,115 @@ export function MailboxTab() {
 
       {/* 2. 따뜻한 가족 우체통 (엽서 & 금요일 밤 타임캡슐) */}
       <section id="section-postcards" className="space-y-3 scroll-mt-28">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-1.5">
-            <Mail className="w-4 h-4 text-[#D97B66]" />
-            <h2 className="font-bold text-sm text-[#4A3B2C]">우리집 우체통</h2>
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Mail className="w-4 h-4 text-[#D97B66] shrink-0" />
+            <h2 className="font-bold text-sm text-[#4A3B2C] truncate">우리집 우체통</h2>
           </div>
           <button
             type="button"
             onClick={openNewCompose}
-            className="px-3.5 py-1.5 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm active:scale-95"
+            className="px-3.5 py-1.5 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap active:scale-95"
           >
             <PenLine className="w-3.5 h-3.5" />
             엽서 쓰기
           </button>
         </div>
 
+        {/* 1:1 가족 사진 필터 바 (전체 / 엄마·태윤·서우 등 1:1 비밀 엽서 모아보기) */}
+        <div className="flex items-center gap-1.5 px-0.5 overflow-x-auto no-scrollbar py-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              setFilterTarget("all");
+              setVisiblePostcardCount(5);
+            }}
+            className={`shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 ${
+              filterTarget === "all"
+                ? "bg-[#4A3B2C] text-[#FFFDF9] border-[#4A3B2C] shadow-xs"
+                : "bg-[#FFFDF9] text-[#6E5C49] border-[#E5D9C8]"
+            }`}
+          >
+            <span>🏡</span>
+            <span>전체</span>
+          </button>
+
+          {otherMembers.map((m) => {
+            const active = filterTarget === m.id;
+            const unreadCount = getUnreadPrivateCountFrom(m.id);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  setFilterTarget((prev) => (prev === m.id ? "all" : m.id));
+                  setVisiblePostcardCount(5);
+                }}
+                className={`relative shrink-0 inline-flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full text-xs font-bold border transition-all active:scale-95 ${
+                  active
+                    ? "bg-[#FDF1EE] text-[#A84E3E] border-[#D97B66] ring-1 ring-[#D97B66] shadow-xs"
+                    : "bg-[#FFFDF9] text-[#5C4B3B] border-[#E5D9C8]"
+                }`}
+              >
+                <AnimalAvatar
+                  animalType={m.animalType}
+                  avatarUrl={m.avatarUrl}
+                  size={24}
+                />
+                <span className="whitespace-nowrap">{m.name}</span>
+                {unreadCount > 0 && (
+                  <span className="no-scale inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-[#D96B59] text-white text-[9.5px] font-extrabold leading-none">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 1:1 필터 활성 안내 배너 */}
+        {filterTarget !== "all" && (
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#FDF5F3] border border-[#F2CFC6] text-[11px] text-[#8A4437]">
+            <span className="font-bold truncate">
+              🔒 {getMember(filterTarget).name}님과 주고받은 1:1 비밀 엽서 ({visiblePostcards.length}개)
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setFilterTarget("all");
+                setVisiblePostcardCount(5);
+              }}
+              className="shrink-0 whitespace-nowrap font-bold underline underline-offset-2 text-[#B85746]"
+            >
+              전체 보기
+            </button>
+          </div>
+        )}
+
         <div className="space-y-3">
           {visiblePostcards.length === 0 ? (
-            <div className="doodle-card-dashed p-6 text-center space-y-1.5">
-              <p className="text-sm font-bold text-[#5C4B3B]">아직 도착한 엽서가 없어요 💌</p>
-              <p className="text-xs text-[#9A8875]">
-                가족 모두에게, 또는 한 사람에게 비밀 엽서를 보내보세요!
-              </p>
+            <div className="doodle-card-dashed p-6 text-center space-y-2">
+              {filterTarget !== "all" ? (
+                <>
+                  <p className="text-sm font-bold text-[#5C4B3B]">
+                    아직 {getMember(filterTarget).name}님과 주고받은 1:1 엽서가 없어요 💌
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openNewCompose}
+                    className="mt-1 px-4 py-2 rounded-full bg-[#4A3B2C] text-[#FFFDF9] text-xs font-bold active:scale-95"
+                  >
+                    {getMember(filterTarget).name}님에게 첫 비밀 엽서 쓰기
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm font-bold text-[#5C4B3B]">아직 도착한 엽서가 없어요 💌</p>
+                  <p className="text-xs text-[#9A8875]">
+                    가족 모두에게, 또는 한 사람에게 비밀 엽서를 보내보세요!
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <>
