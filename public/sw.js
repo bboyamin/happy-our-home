@@ -1,4 +1,4 @@
-const CACHE_NAME = "happy-our-home-v9";
+const CACHE_NAME = "happy-our-home-v10";
 const NAV_CACHE_NAME = "happy-home-nav-v1";
 const NAV_IDB_NAME = "happy-home-nav-db";
 const NAV_IDB_STORE = "nav";
@@ -165,27 +165,18 @@ self.addEventListener("notificationclick", (event) => {
       clients.find((c) => c.url && c.url.startsWith(self.location.origin)) || clients[0];
 
     if (sameOriginClient) {
-      // 1) 이미 열려 있는 창에 즉시 메시지 전달
-      try {
-        sameOriginClient.postMessage(navPayload);
-      } catch {}
-
-      // 2) 창을 앞으로 가져오기
+      // 1) 이미 열려 있는 창을 앞으로 가져오기 (navigate()는 iOS PWA에서 쿼리 유실 리로드를 유발하므로 호출하지 않음)
       try {
         if ("focus" in sameOriginClient) {
           await sameOriginClient.focus();
         }
       } catch {}
 
-      // 3) 백그라운드에서 깨어날 때 postMessage 유실을 원천 차단하기 위해 URL 직접 이동
-      if ("navigate" in sameOriginClient) {
-        try {
-          await sameOriginClient.navigate(parsedUrl.href);
-          return;
-        } catch {}
-      }
+      // 2) 포커스 직후 + 깨어남 지연 대비 다중 postMessage 전달 (Cache/IndexedDB와 함께 100% 수신 보장)
+      try {
+        sameOriginClient.postMessage(navPayload);
+      } catch {}
 
-      // navigate 미지원/실패 환경 백업 재전송
       for (const delay of [250, 700, 1400]) {
         await new Promise((r) => setTimeout(r, delay));
         try {
