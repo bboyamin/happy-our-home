@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS postcards (
   message TEXT NOT NULL,
   unlock_at TIMESTAMPTZ, -- 금요일 밤 타임캡슐 개봉 시각 (NULL이면 즉시 열람)
   likes TEXT[] NOT NULL DEFAULT '{}',
+  read_by TEXT[] NOT NULL DEFAULT '{}', -- 엽서를 읽은 가족 ID 목록
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

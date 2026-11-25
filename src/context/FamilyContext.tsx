@@ -134,6 +134,7 @@ const SEED_POSTCARDS: PostcardItem[] = [
       "우리 아들도 딸도 기숙사에서 정말 고생 많지? 평일엔 떨어져 있어도 아빠 엄마가 매일 기도하고 응원하고 있어. 금요일에 웃으면서 만나자!",
     unlockAt: null,
     likes: ["mom", "son", "daughter"],
+    readBy: ["mom", "son", "daughter"],
     createdAt: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
   },
   {
@@ -144,6 +145,7 @@ const SEED_POSTCARDS: PostcardItem[] = [
     message: "감기 조심하고 저녁 꼭 챙겨 먹어~ 이번 주말에 딸 좋아하는 딸기랑 파스타 해줄게 🍓",
     unlockAt: null,
     likes: ["daughter"],
+    readBy: ["daughter"],
     createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
   },
 ];
@@ -299,6 +301,7 @@ interface FamilyContextValue {
     unlockAt?: string | null;
   }) => Promise<void>;
   togglePostcardLike: (id: string) => Promise<void>;
+  markPostcardsAsRead: (ids: string[]) => Promise<void>;
 
   answers: QuestionAnswer[];
   saveQuestionAnswer: (questionKey: string, questionText: string, answer: string) => Promise<void>;
@@ -452,7 +455,8 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           paperColor: p.paper_color || "cream",
           message: p.message,
           unlockAt: p.unlock_at,
-          likes: p.likes || [],
+          likes: Array.isArray(p.likes) ? p.likes : [],
+          readBy: Array.isArray(p.read_by) ? p.read_by : [],
           createdAt: p.created_at,
         }))
       );
@@ -660,7 +664,15 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(raw) as Partial<LocalBundle>;
           if (parsed.members) setMembers(parsed.members);
           if (parsed.pokes) setPokes(parsed.pokes);
-          if (parsed.postcards) setPostcards(parsed.postcards);
+          if (parsed.postcards) {
+            setPostcards(
+              parsed.postcards.map((p) => ({
+                ...p,
+                likes: Array.isArray(p.likes) ? p.likes : [],
+                readBy: Array.isArray(p.readBy) ? p.readBy : [],
+              }))
+            );
+          }
           if (parsed.answers) setAnswers(parsed.answers);
           if (parsed.wishes) setWishes(parsed.wishes);
           if (parsed.packing) setPacking(parsed.packing);
@@ -1074,6 +1086,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         message: data.message.trim(),
         unlockAt: data.unlockAt || null,
         likes: [],
+        readBy: [],
         createdAt: new Date().toISOString(),
       };
       setPostcards((prev) => [newCard, ...prev]);
@@ -1143,6 +1156,57 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [currentMemberId, postcards]
+  );
+
+  const markPostcardsAsRead = useCallback(
+    async (ids: string[]) => {
+      if (!currentMemberId || ids.length === 0) return;
+      const uniqueIds = Array.from(new Set(ids));
+
+      // 1) 즉시 UI 낙관적 업데이트
+      setPostcards((prev) =>
+        prev.map((c) => {
+          if (!uniqueIds.includes(c.id)) return c;
+          if (c.fromId === currentMemberId) return c;
+          if (c.readBy.includes(currentMemberId)) return c;
+          return { ...c, readBy: [...c.readBy, currentMemberId] };
+        })
+      );
+
+      // 2) Supabase 동시 읽음 안전 병합 저장
+      const sb = getSupabaseClient();
+      if (!sb) return;
+
+      for (const id of uniqueIds) {
+        try {
+          const { data: latest, error: readErr } = await sb
+            .from("postcards")
+            .select("read_by")
+            .eq("id", id)
+            .single();
+          if (readErr) continue;
+
+          const baseReadBy: MemberId[] = Array.isArray(latest?.read_by)
+            ? (latest.read_by as MemberId[])
+            : [];
+          if (baseReadBy.includes(currentMemberId)) continue;
+
+          const mergedReadBy: MemberId[] = [...baseReadBy, currentMemberId];
+          const { error: updErr } = await sb
+            .from("postcards")
+            .update({ read_by: mergedReadBy })
+            .eq("id", id);
+          if (!updErr) {
+            setPostcards((prev) =>
+              prev.map((c) => (c.id === id ? { ...c, readBy: mergedReadBy } : c))
+            );
+          }
+        } catch {
+          // read_by 컬럼 미적용 등 일시적 오류 무시
+        }
+      }
+    },
+    [currentMemberId]
   );
 
   const saveQuestionAnswer = useCallback(
@@ -1719,6 +1783,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
         postcards,
         addPostcard,
         togglePostcardLike,
+        markPostcardsAsRead,
         answers,
         saveQuestionAnswer,
         toggleAnswerHeart,

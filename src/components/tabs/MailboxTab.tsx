@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Heart, Lock, Mail, PenLine, Reply, Send, Sparkles, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, CheckCheck, Heart, Lock, Mail, PenLine, Reply, Send, Sparkles, X } from "lucide-react";
 import { useFamily } from "@/context/FamilyContext";
 import { getCurrentQuestion } from "@/data/dailyQuestions";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
@@ -25,6 +25,7 @@ export function MailboxTab() {
     postcards,
     addPostcard,
     togglePostcardLike,
+    markPostcardsAsRead,
     answers,
     saveQuestionAnswer,
     toggleAnswerHeart,
@@ -54,6 +55,8 @@ export function MailboxTab() {
   const [capsuleDate, setCapsuleDate] = useState(() => getNextFridayYmd());
   const [capsuleTime, setCapsuleTime] = useState("20:00");
   const [visiblePostcardCount, setVisiblePostcardCount] = useState(5);
+  const [expandedReadCardId, setExpandedReadCardId] = useState<string | null>(null);
+  const markedReadKeysRef = useRef<Set<string>>(new Set());
 
   const openNewCompose = () => {
     setReplyTarget(null);
@@ -85,6 +88,31 @@ export function MailboxTab() {
   );
   const shownPostcards = visiblePostcards.slice(0, visiblePostcardCount);
   const remainingPostcards = Math.max(0, visiblePostcards.length - shownPostcards.length);
+
+  // 우체통에 표시된 엽서 중 내가 받은 미열람 엽서를 자동 읽음 처리 (잠긴 타임캡슐 제외)
+  useEffect(() => {
+    if (!currentMemberId) return;
+    const now = Date.now();
+    const toMark: string[] = [];
+
+    for (const card of shownPostcards) {
+      if (card.fromId === currentMemberId) continue;
+      if (card.toId !== "all" && card.toId !== currentMemberId) continue;
+      const isLockedCapsule =
+        Boolean(card.unlockAt) && new Date(card.unlockAt!).getTime() > now;
+      if (isLockedCapsule) continue;
+      if (card.readBy.includes(currentMemberId)) continue;
+
+      const dedupeKey = `${currentMemberId}:${card.id}`;
+      if (markedReadKeysRef.current.has(dedupeKey)) continue;
+      markedReadKeysRef.current.add(dedupeKey);
+      toMark.push(card.id);
+    }
+
+    if (toMark.length > 0) {
+      void markPostcardsAsRead(toMark);
+    }
+  }, [currentMemberId, shownPostcards, markPostcardsAsRead]);
 
   const handleAnswerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -315,6 +343,19 @@ export function MailboxTab() {
                 const isLocked = isFutureCapsule && !isMine;
                 const liked = currentMemberId ? card.likes.includes(currentMemberId) : false;
 
+                // 읽음 확인 계산 (보낸 사람·받는 사람 모두 확인 가능, 잠긴 타임캡슐은 제외)
+                const allMemberIds: MemberId[] = ["dad", "mom", "son", "daughter"];
+                const expectedRecipients: MemberId[] =
+                  card.toId === "all"
+                    ? allMemberIds.filter((id) => id !== card.fromId)
+                    : [card.toId];
+                const readBySafe = Array.isArray(card.readBy) ? card.readBy : [];
+                const readers = expectedRecipients.filter((id) => readBySafe.includes(id));
+                const unreadMembers = expectedRecipients.filter((id) => !readBySafe.includes(id));
+                const unreadCount = unreadMembers.length;
+                const showReadReceipt = !isFutureCapsule;
+                const isReadDetailOpen = expandedReadCardId === card.id;
+
                 return (
                   <article
                     key={card.id}
@@ -392,7 +433,7 @@ export function MailboxTab() {
                         )}
                       </div>
 
-                      {/* 시간 & 미니 공감/답장 버튼 */}
+                      {/* 시간 & 읽음 확인 & 미니 공감/답장 버튼 */}
                       <div
                         className={`mt-1 px-1 flex items-center gap-1.5 flex-wrap ${
                           isMine ? "flex-row-reverse" : "flex-row"
@@ -401,6 +442,54 @@ export function MailboxTab() {
                         <span className="text-[10px] text-[#A69583]">
                           {formatRelativeTime(card.createdAt)}
                         </span>
+
+                        {/* 카톡 스타일 읽음 표시 + 읽은 가족 미니 아바타 */}
+                        {showReadReceipt && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedReadCardId((prev) => (prev === card.id ? null : card.id))
+                            }
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] transition-colors active:scale-95 ${
+                              unreadCount === 0
+                                ? "bg-[#EEF6EC] border border-[#C9DEC6] text-[#427048] font-bold"
+                                : "bg-[#FFF8E6] border border-[#EED9A4] text-[#9A6B1F] font-bold"
+                            }`}
+                            title="읽음 상태 자세히 보기"
+                          >
+                            {unreadCount > 0 ? (
+                              <>
+                                <span>{unreadCount}</span>
+                                {!isPrivate && readers.length > 0 && (
+                                  <span className="inline-flex items-center -space-x-1 ml-0.5">
+                                    {readers.map((rid) => {
+                                      const rm = getMember(rid);
+                                      return (
+                                        <AnimalAvatar
+                                          key={rid}
+                                          animalType={rm.animalType}
+                                          avatarUrl={rm.avatarUrl}
+                                          size={15}
+                                          className="ring-1 ring-white"
+                                        />
+                                      );
+                                    })}
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {isPrivate ? (
+                                  <Check className="w-3 h-3" />
+                                ) : (
+                                  <CheckCheck className="w-3 h-3" />
+                                )}
+                                <span>{isPrivate ? "읽음" : "모두 읽음"}</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => togglePostcardLike(card.id)}
@@ -424,6 +513,27 @@ export function MailboxTab() {
                           </button>
                         )}
                       </div>
+
+                      {/* 읽음 칩 클릭 시 상세 확인 (누가 읽고 누가 안 읽었는지) */}
+                      {showReadReceipt && isReadDetailOpen && (
+                        <div
+                          className={`mt-1 px-2.5 py-1.5 rounded-xl bg-[#FFFDF9] border border-[#E6D9C5] text-[10.5px] text-[#6B5B4B] shadow-2xs space-y-0.5 ${
+                            isMine ? "text-right" : "text-left"
+                          }`}
+                        >
+                          {readers.length > 0 && (
+                            <p className="text-[#427048] font-medium">
+                              ✓ 읽음: {readers.map((id) => getMember(id).name).join(", ")}
+                            </p>
+                          )}
+                          {unreadMembers.length > 0 && (
+                            <p className="text-[#9A6B1F]">
+                              · 아직 안 읽음:{" "}
+                              {unreadMembers.map((id) => getMember(id).name).join(", ")}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </article>
                 );

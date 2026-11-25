@@ -74,6 +74,7 @@ export interface PostcardItem {
   message: string;
   unlockAt?: string | null;
   likes: MemberId[];
+  readBy: MemberId[];
   createdAt: string;
 }
 
