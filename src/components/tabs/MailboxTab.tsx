@@ -17,7 +17,15 @@ const PAPER_STYLES: Record<PostcardItem["paperColor"], { bg: string; border: str
   sky: { bg: "bg-[#F0F6FC]", border: "border-[#C8DCF0]", label: "하늘" },
 };
 
-export function MailboxTab() {
+interface MailboxTabProps {
+  requestedFilter?: { target: MemberId | "all"; ts: number } | null;
+  onConsumeRequestedFilter?: () => void;
+}
+
+export function MailboxTab({
+  requestedFilter,
+  onConsumeRequestedFilter,
+}: MailboxTabProps = {}) {
   const {
     currentMemberId,
     members,
@@ -95,6 +103,22 @@ export function MailboxTab() {
       } catch {}
     }
   };
+
+  // 알림 클릭으로 특정 가족 1:1 엽서(또는 전체)가 요청된 경우 즉시 해당 대화방으로 전환
+  useEffect(() => {
+    if (!requestedFilter || !currentMemberId) return;
+    const target = requestedFilter.target;
+    if (target === "all" || target !== currentMemberId) {
+      setFilterTarget(target);
+      setVisiblePostcardCount(5);
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(`happy_home_mailbox_filter_${currentMemberId}`, target);
+        } catch {}
+      }
+    }
+    onConsumeRequestedFilter?.();
+  }, [requestedFilter, currentMemberId, onConsumeRequestedFilter]);
 
   const openNewCompose = () => {
     setReplyTarget(null);

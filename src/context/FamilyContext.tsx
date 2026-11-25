@@ -1105,6 +1105,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
 
       const sender = getMember(currentMemberId);
       const receiverLabel = data.toId === "all" ? "가족 모두" : getMember(data.toId).name;
+      const partnerParam = data.toId === "all" ? "all" : currentMemberId;
       showToast(data.unlockAt ? "타임캡슐 엽서를 우체통에 넣었어요 🔒" : "따뜻한 엽서를 보냈어요 💌");
       void sendFamilyPush({
         title: data.unlockAt
@@ -1115,7 +1116,7 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
           : `"${clipText(newCard.message, 85)}"`,
         targetMemberId: data.toId,
         excludeMemberId: currentMemberId,
-        url: "/?tab=mailbox&section=postcards",
+        url: `/?tab=mailbox&section=postcards&partner=${partnerParam}`,
       });
     },
     [currentMemberId, getMember, showToast]
@@ -1158,11 +1159,12 @@ export function FamilyProvider({ children }: { children: React.ReactNode }) {
       // 다른 가족이 쓴 엽서에 새로 공감을 눌렀을 때 보낸 사람에게 푸시 알림
       if (!exists && target.fromId !== currentMemberId) {
         const liker = getMember(currentMemberId);
+        const partnerParam = target.toId === "all" ? "all" : currentMemberId;
         void sendFamilyPush({
           title: `❤️ ${liker.name}님이 내 엽서에 공감했어요`,
           message: `"${clipText(target.message, 70)}"`,
           targetMemberId: target.fromId,
-          url: "/?tab=mailbox&section=postcards",
+          url: `/?tab=mailbox&section=postcards&partner=${partnerParam}`,
         });
       }
     },

@@ -127,6 +127,7 @@ self.addEventListener("notificationclick", (event) => {
   const targetTab = parsedUrl.searchParams.get("tab") || "home";
   const targetSection = parsedUrl.searchParams.get("section") || "";
   const targetModal = parsedUrl.searchParams.get("modal") || "";
+  const targetPartner = parsedUrl.searchParams.get("partner") || "";
   const ts = Date.now();
 
   const navPayload = {
@@ -134,6 +135,7 @@ self.addEventListener("notificationclick", (event) => {
     tab: targetTab,
     section: targetSection,
     modal: targetModal,
+    partner: targetPartner,
     url: parsedUrl.href,
     ts,
   };

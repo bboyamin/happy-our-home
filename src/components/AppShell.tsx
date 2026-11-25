@@ -24,7 +24,7 @@ import { MailboxTab } from "@/components/tabs/MailboxTab";
 import { WeekendTab } from "@/components/tabs/WeekendTab";
 import { AlbumTab } from "@/components/tabs/AlbumTab";
 import { LoungeTab } from "@/components/tabs/LoungeTab";
-import { AppTab } from "@/types/family";
+import { AppTab, MemberId } from "@/types/family";
 
 const NAV_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "home", label: "우리집", icon: Home },
@@ -43,6 +43,7 @@ interface PendingNavPayload {
   tab?: string | null;
   section?: string | null;
   modal?: string | null;
+  partner?: string | null;
   ts?: number;
 }
 
@@ -128,6 +129,10 @@ export function AppShell() {
   const { ready, currentMember, toastMessage, refreshData } = useFamily();
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [pendingSection, setPendingSection] = useState<string | null>(null);
+  const [requestedMailboxFilter, setRequestedMailboxFilter] = useState<{
+    target: MemberId | "all";
+    ts: number;
+  } | null>(null);
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
@@ -351,7 +356,13 @@ export function AppShell() {
   }, [profileEditOpen, settingsOpen, gameOpen, quizOpen, activeTab, pendingSection]);
 
   const navigateToTarget = useCallback(
-    (tab: AppTab, section?: string | null, modal?: string | null, navTs?: number) => {
+    (
+      tab: AppTab,
+      section?: string | null,
+      modal?: string | null,
+      navTs?: number,
+      partner?: string | null
+    ) => {
       if (navTs && navTs <= lastHandledNavTsRef.current) {
         return;
       }
@@ -361,6 +372,17 @@ export function AppShell() {
       lastDeepLinkAtRef.current = Date.now();
       activeTabRef.current = tab;
       pendingSectionRef.current = section || null;
+
+      if (
+        tab === "mailbox" &&
+        (partner === "all" ||
+          partner === "dad" ||
+          partner === "mom" ||
+          partner === "son" ||
+          partner === "daughter")
+      ) {
+        setRequestedMailboxFilter({ target: partner, ts: navTs || Date.now() });
+      }
 
       setActiveTab(tab);
       setPendingSection(section || null);
@@ -427,7 +449,13 @@ export function AppShell() {
       if (data.ts && Date.now() - data.ts > 90000) return false;
       const tab = parseTabParam(data.tab || null);
       if (!tab) return false;
-      navigateToTarget(tab, data.section || null, data.modal || null, data.ts);
+      navigateToTarget(
+        tab,
+        data.section || null,
+        data.modal || null,
+        data.ts,
+        data.partner || null
+      );
       return true;
     };
 
@@ -436,9 +464,10 @@ export function AppShell() {
       const tab = parseTabParam(params.get("tab"));
       const section = params.get("section");
       const modal = params.get("modal");
+      const partner = params.get("partner");
       if (tab) {
         clearAllPendingStores();
-        navigateToTarget(tab, section, modal);
+        navigateToTarget(tab, section, modal, undefined, partner);
         window.history.replaceState({}, "", "/");
       }
     };
@@ -587,7 +616,13 @@ export function AppShell() {
       if (data.ts && Date.now() - data.ts > 90000) return;
       const tab = parseTabParam(data.tab || null);
       if (tab) {
-        navigateToTarget(tab, data.section || null, data.modal || null, data.ts);
+        navigateToTarget(
+          tab,
+          data.section || null,
+          data.modal || null,
+          data.ts,
+          data.partner || null
+        );
       }
     });
     return () => {
@@ -704,7 +739,12 @@ export function AppShell() {
             {activeTab === "home" && (
               <HomeTab onOpenProfileEdit={() => setProfileEditOpen(true)} />
             )}
-            {activeTab === "mailbox" && <MailboxTab />}
+            {activeTab === "mailbox" && (
+              <MailboxTab
+                requestedFilter={requestedMailboxFilter}
+                onConsumeRequestedFilter={() => setRequestedMailboxFilter(null)}
+              />
+            )}
             {activeTab === "weekend" && <WeekendTab />}
             {activeTab === "album" && <AlbumTab />}
             {activeTab === "lounge" && <LoungeTab />}
