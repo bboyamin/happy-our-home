@@ -1,6 +1,58 @@
-const CACHE_NAME = "happy-our-home-v8";
+const CACHE_NAME = "happy-our-home-v9";
 const NAV_CACHE_NAME = "happy-home-nav-v1";
+const NAV_IDB_NAME = "happy-home-nav-db";
+const NAV_IDB_STORE = "nav";
 const SHELL_URLS = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/apple-touch-icon.png"];
+
+function savePendingNavIdb(payload) {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === "undefined") {
+        resolve(false);
+        return;
+      }
+      const req = indexedDB.open(NAV_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(NAV_IDB_STORE)) {
+          db.createObjectStore(NAV_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction(NAV_IDB_STORE, "readwrite");
+          tx.objectStore(NAV_IDB_STORE).put(payload, "pending");
+          tx.oncomplete = () => {
+            db.close();
+            resolve(true);
+          };
+          tx.onerror = () => {
+            db.close();
+            resolve(false);
+          };
+        } catch {
+          resolve(false);
+        }
+      };
+      req.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function savePendingNavCache(pendingNavUrl, payload) {
+  try {
+    const navCache = await caches.open(NAV_CACHE_NAME);
+    await navCache.put(
+      pendingNavUrl,
+      new Response(JSON.stringify(payload), {
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+  } catch {}
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -88,71 +140,66 @@ self.addEventListener("notificationclick", (event) => {
 
   const pendingNavUrl = new URL("/__pending_nav__", self.location.origin).href;
 
-  event.waitUntil(
-    (async () => {
-      // 1) Cache API에 절대 URL 키로 목적지 저장 (iOS PWA 백그라운드 복귀 시 가장 확실한 전달 채널)
+  // iOS WebKit에서 openWindow/navigate의 user gesture를 잃지 않도록
+  // IndexedDB·Cache 저장은 기다리지 않고 병렬 실행
+  const persistPromise = Promise.allSettled([
+    savePendingNavIdb(navPayload),
+    savePendingNavCache(pendingNavUrl, navPayload),
+  ]);
+
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const bc = new BroadcastChannel("happy-home-nav");
+      bc.postMessage(navPayload);
+      bc.close();
+    }
+  } catch {}
+
+  const openOrFocusPromise = (async () => {
+    const clients = await self.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    });
+
+    const sameOriginClient =
+      clients.find((c) => c.url && c.url.startsWith(self.location.origin)) || clients[0];
+
+    if (sameOriginClient) {
+      // 1) 이미 열려 있는 창에 즉시 메시지 전달
       try {
-        const navCache = await caches.open(NAV_CACHE_NAME);
-        await navCache.put(
-          pendingNavUrl,
-          new Response(JSON.stringify(navPayload), {
-            headers: { "Content-Type": "application/json" },
-          })
-        );
+        sameOriginClient.postMessage(navPayload);
       } catch {}
 
-      // 2) BroadcastChannel로 즉시 브로드캐스트 (지원 브라우저/iOS 15.4+)
+      // 2) 창을 앞으로 가져오기
       try {
-        if (typeof BroadcastChannel !== "undefined") {
-          const bc = new BroadcastChannel("happy-home-nav");
-          bc.postMessage(navPayload);
-          bc.close();
+        if ("focus" in sameOriginClient) {
+          await sameOriginClient.focus();
         }
       } catch {}
 
-      const clients = await self.clients.matchAll({
-        type: "window",
-        includeUncontrolled: true,
-      });
-
-      const sameOriginClient =
-        clients.find((c) => c.url && c.url.startsWith(self.location.origin)) || clients[0];
-
-      if (sameOriginClient) {
-        let focusOk = false;
+      // 3) 백그라운드에서 깨어날 때 postMessage 유실을 원천 차단하기 위해 URL 직접 이동
+      if ("navigate" in sameOriginClient) {
         try {
-          if ("focus" in sameOriginClient) {
-            await sameOriginClient.focus();
-            focusOk = true;
-          }
+          await sameOriginClient.navigate(parsedUrl.href);
+          return;
         } catch {}
+      }
 
-        // 3) iOS WebKit 백그라운드 깨어남 지연 대비 다중 postMessage 전송
+      // navigate 미지원/실패 환경 백업 재전송
+      for (const delay of [250, 700, 1400]) {
+        await new Promise((r) => setTimeout(r, delay));
         try {
           sameOriginClient.postMessage(navPayload);
         } catch {}
-
-        // 포커스에 실패했거나 창이 응답하지 못할 때는 URL 직접 이동으로 안전망 확보
-        if (!focusOk && "navigate" in sameOriginClient) {
-          try {
-            await sameOriginClient.navigate(parsedUrl.href);
-            return;
-          } catch {}
-        }
-
-        for (const delay of [300, 800, 1500]) {
-          await new Promise((r) => setTimeout(r, delay));
-          try {
-            sameOriginClient.postMessage(navPayload);
-          } catch {}
-        }
-        return;
       }
+      return;
+    }
 
-      // 열려있는 창이 없을 때는 쿼리가 포함된 URL로 새 창 열기
-      if (self.clients.openWindow) {
-        await self.clients.openWindow(parsedUrl.href);
-      }
-    })()
-  );
+    // 앱이 완전히 종료되어 열려있는 창이 없을 때: 쿼리 포함 URL로 즉시 열기
+    if (self.clients.openWindow) {
+      await self.clients.openWindow(parsedUrl.href);
+    }
+  })();
+
+  event.waitUntil(Promise.allSettled([openOrFocusPromise, persistPromise]));
 });

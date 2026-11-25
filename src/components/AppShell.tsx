@@ -35,6 +35,89 @@ const NAV_ITEMS: { id: AppTab; label: string; icon: React.ComponentType<{ classN
 ];
 
 const VALID_TABS: AppTab[] = ["home", "mailbox", "weekend", "album", "lounge"];
+const NAV_IDB_NAME = "happy-home-nav-db";
+const NAV_IDB_STORE = "nav";
+
+interface PendingNavPayload {
+  type?: string;
+  tab?: string | null;
+  section?: string | null;
+  modal?: string | null;
+  ts?: number;
+}
+
+function readAndClearPendingNavIdb(): Promise<PendingNavPayload | null> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === "undefined") {
+        resolve(null);
+        return;
+      }
+      const req = indexedDB.open(NAV_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(NAV_IDB_STORE)) {
+          db.createObjectStore(NAV_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction(NAV_IDB_STORE, "readwrite");
+          const store = tx.objectStore(NAV_IDB_STORE);
+          const getReq = store.get("pending");
+          getReq.onsuccess = () => {
+            const val = (getReq.result as PendingNavPayload | undefined) || null;
+            if (val) {
+              try {
+                store.delete("pending");
+              } catch {}
+            }
+            tx.oncomplete = () => {
+              db.close();
+              resolve(val);
+            };
+            tx.onerror = () => {
+              db.close();
+              resolve(val);
+            };
+          };
+          getReq.onerror = () => {
+            db.close();
+            resolve(null);
+          };
+        } catch {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function clearPendingNavIdb(): void {
+  try {
+    if (typeof indexedDB === "undefined") return;
+    const req = indexedDB.open(NAV_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(NAV_IDB_STORE)) {
+        db.createObjectStore(NAV_IDB_STORE);
+      }
+    };
+    req.onsuccess = () => {
+      try {
+        const db = req.result;
+        const tx = db.transaction(NAV_IDB_STORE, "readwrite");
+        tx.objectStore(NAV_IDB_STORE).delete("pending");
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => db.close();
+      } catch {}
+    };
+  } catch {}
+}
 
 function parseTabParam(raw: string | null): AppTab | null {
   if (!raw) return null;
@@ -321,19 +404,27 @@ export function AppShell() {
     };
   }, [ready, currentMember, activeTab, pendingSection]);
 
-  // 알림 클릭으로 앱을 열었을 때 (URL 쿼리 + SW postMessage + BroadcastChannel + Cache API 4중 보장)
+  // 알림 클릭으로 앱을 열었을 때 (URL 쿼리 + IndexedDB + Cache API + SW postMessage + BroadcastChannel 5중 보장)
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const pendingNavUrl = new URL("/__pending_nav__", window.location.origin).href;
 
-    const applyNavPayload = (data: {
-      tab?: string | null;
-      section?: string | null;
-      modal?: string | null;
-      ts?: number;
-    }) => {
-      if (data.ts && Date.now() - data.ts > 60000) return false;
+    const clearAllPendingStores = () => {
+      clearPendingNavIdb();
+      if ("caches" in window) {
+        caches
+          .open("happy-home-nav-v1")
+          .then((c) => {
+            void c.delete(pendingNavUrl);
+            void c.delete("/__pending_nav__");
+          })
+          .catch(() => {});
+      }
+    };
+
+    const applyNavPayload = (data: PendingNavPayload) => {
+      if (data.ts && Date.now() - data.ts > 90000) return false;
       const tab = parseTabParam(data.tab || null);
       if (!tab) return false;
       navigateToTarget(tab, data.section || null, data.modal || null, data.ts);
@@ -346,6 +437,7 @@ export function AppShell() {
       const section = params.get("section");
       const modal = params.get("modal");
       if (tab) {
+        clearAllPendingStores();
         navigateToTarget(tab, section, modal);
         window.history.replaceState({}, "", "/");
       }
@@ -365,19 +457,23 @@ export function AppShell() {
       }
     };
 
-    const consumePendingNavFromCache = async () => {
+    const consumePendingNavFromStores = async () => {
+      // 1순위: iOS SW ↔ 앱 간 가장 안정적인 IndexedDB 확인
+      const idbData = await readAndClearPendingNavIdb();
+      if (idbData) {
+        clearAllPendingStores();
+        applyNavPayload(idbData);
+        return;
+      }
+
+      // 2순위: Cache API 확인
       if (!("caches" in window)) return;
       try {
         const navCache = await caches.open("happy-home-nav-v1");
         const res =
           (await navCache.match(pendingNavUrl)) || (await navCache.match("/__pending_nav__"));
         if (!res) return;
-        const data = (await res.json()) as {
-          tab?: string;
-          section?: string;
-          modal?: string;
-          ts?: number;
-        };
+        const data = (await res.json()) as PendingNavPayload;
         await navCache.delete(pendingNavUrl).catch(() => {});
         await navCache.delete("/__pending_nav__").catch(() => {});
         applyNavPayload(data);
@@ -387,35 +483,21 @@ export function AppShell() {
     };
 
     // iOS에서 SW 기록과 포그라운드 복귀 타이밍 경쟁 방지를 위해 다중 체크 (ts로 중복 실행 차단)
-    const scheduleCacheChecks = () => {
-      void consumePendingNavFromCache();
-      window.setTimeout(() => void consumePendingNavFromCache(), 250);
-      window.setTimeout(() => void consumePendingNavFromCache(), 600);
-      window.setTimeout(() => void consumePendingNavFromCache(), 1200);
-      window.setTimeout(() => void consumePendingNavFromCache(), 2000);
+    const schedulePendingChecks = () => {
+      void consumePendingNavFromStores();
+      window.setTimeout(() => void consumePendingNavFromStores(), 250);
+      window.setTimeout(() => void consumePendingNavFromStores(), 600);
+      window.setTimeout(() => void consumePendingNavFromStores(), 1200);
+      window.setTimeout(() => void consumePendingNavFromStores(), 2000);
     };
 
     applyRestoreFromSession();
     applyTabFromUrl();
-    scheduleCacheChecks();
+    schedulePendingChecks();
 
-    const handleNavMessage = (payload: {
-      type?: string;
-      tab?: string;
-      section?: string;
-      modal?: string;
-      ts?: number;
-    }) => {
+    const handleNavMessage = (payload: PendingNavPayload) => {
       if (payload?.type === "NAVIGATE_TAB") {
-        if ("caches" in window) {
-          caches
-            .open("happy-home-nav-v1")
-            .then((c) => {
-              void c.delete(pendingNavUrl);
-              void c.delete("/__pending_nav__");
-            })
-            .catch(() => {});
-        }
+        clearAllPendingStores();
         applyNavPayload(payload);
       }
     };
@@ -439,13 +521,13 @@ export function AppShell() {
     const handleVisibleCheckNav = () => {
       if (document.visibilityState === "visible") {
         applyTabFromUrl();
-        scheduleCacheChecks();
+        schedulePendingChecks();
       }
     };
 
     const handlePageShow = () => {
       applyTabFromUrl();
-      scheduleCacheChecks();
+      schedulePendingChecks();
     };
 
     if ("serviceWorker" in navigator) {
@@ -471,6 +553,23 @@ export function AppShell() {
       window.removeEventListener("pageshow", handlePageShow);
     };
   }, [navigateToTarget]);
+
+  // 앱 초기 로딩(ready)이 끝난 직후에도 IndexedDB 대기 목적지가 있으면 한 번 더 확실히 적용
+  useEffect(() => {
+    if (!ready || !currentMember) return;
+    let alive = true;
+    void readAndClearPendingNavIdb().then((data) => {
+      if (!alive || !data) return;
+      if (data.ts && Date.now() - data.ts > 90000) return;
+      const tab = parseTabParam(data.tab || null);
+      if (tab) {
+        navigateToTarget(tab, data.section || null, data.modal || null, data.ts);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [ready, currentMember, navigateToTarget]);
 
   if (!ready) {
     return (
