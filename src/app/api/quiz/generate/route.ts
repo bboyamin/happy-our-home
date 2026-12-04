@@ -107,13 +107,13 @@ async function callSolarForQuiz(prompt: string) {
 
   const preferred = process.env.SOLAR_MODEL || "solar-pro4";
   const candidates = Array.from(
-    new Set([preferred, "solar-pro4", "solar-pro2", "solar-pro", "solar-mini"])
+    new Set(["solar-mini4", preferred, "solar-pro4"])
   );
 
   let lastErr = "";
   for (const model of candidates) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 22000);
+    const timer = setTimeout(() => controller.abort(), model === "solar-mini4" ? 20000 : 30000);
     try {
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",

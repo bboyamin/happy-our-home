@@ -50,14 +50,15 @@ async function callSolarJson(systemPrompt: string, userPrompt: string): Promise<
   }
 
   const preferred = process.env.SOLAR_MODEL || "solar-pro4";
+  // 여행 영어 레슨은 실시간 대기 UX가 중요해 초고속 solar-mini4(약 3초)를 우선 사용하고 solar-pro4로 폴백
   const candidates = Array.from(
-    new Set([preferred, "solar-pro4", "solar-pro2", "solar-pro", "solar-mini"])
+    new Set(["solar-mini4", preferred, "solar-pro4"])
   );
 
   let lastErr = "";
   for (const model of candidates) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25000);
+    const timer = setTimeout(() => controller.abort(), model === "solar-mini4" ? 20000 : 35000);
     try {
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",

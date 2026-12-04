@@ -9,14 +9,15 @@ async function callSolarRoleplay(systemPrompt: string, userPrompt: string): Prom
   }
 
   const preferred = process.env.SOLAR_MODEL || "solar-pro4";
+  // 실시간 영어 롤플레이 대화는 응답 속도가 핵심이므로 solar-mini4 우선, solar-pro4 폴백
   const candidates = Array.from(
-    new Set([preferred, "solar-pro4", "solar-pro2", "solar-pro", "solar-mini"])
+    new Set(["solar-mini4", preferred, "solar-pro4"])
   );
 
   let lastErr = "";
   for (const model of candidates) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 22000);
+    const timer = setTimeout(() => controller.abort(), model === "solar-mini4" ? 18000 : 30000);
     try {
       const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
         method: "POST",

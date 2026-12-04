@@ -239,7 +239,7 @@ export default function TravelEnglishPanel({ memberId }: TravelEnglishPanelProps
           excludeTitles: loadSeenTitles(memberId),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success || !data.lesson) {
         throw new Error(data.error || "레슨을 불러오지 못했어요.");
       }
