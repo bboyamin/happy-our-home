@@ -22,23 +22,74 @@ export interface DailyFlashcardData {
   completedBy: MemberId[];
 }
 
-const SUBJECT_META: Record<FlashcardSubject, { label: string; promptGuide: string }> = {
+const SUBJECT_META: Record<
+  FlashcardSubject,
+  { label: string; promptGuide: string; subThemes: string[] }
+> = {
   vocab: {
     label: "수능 영단어",
     promptGuide:
-      "대한민국 고1~고3 수능·모의고사 빈출 핵심 영단어 또는 다의어/숙어 1개를 출제하세요. front에는 영단어(원형), subHint에는 품사·발음기호(한글 발음 포함, 예: 형용사 · 유비쿼터스), answer에는 핵심 뜻 1~2개, tip에는 고등학생이 절대 안 까먹는 1줄 어원/연상 암기 꿀팁, exampleEn에는 짧은 영어 예문 1문장, exampleKo에는 자연스러운 한국어 해석을 넣으세요.",
+      "대한민국 고1~고3 수능·모의고사 빈출 핵심 영단어 1개를 출제하세요. front에는 영단어(원형), subHint에는 품사·한글 발음, answer에는 핵심 뜻 1~2개, tip에는 고등학생이 절대 안 까먹는 1줄 어원/연상 암기 꿀팁, exampleEn에는 짧은 영어 예문 1문장, exampleKo에는 자연스러운 한국어 해석을 넣으세요.",
+    subThemes: [
+      "수능 빈출 핵심 동사 (C1/B2 수준)",
+      "수능 빈출 핵심 형용사 (추상·태도 표현)",
+      "수능 빈출 핵심 명사 (사회·심리 지문)",
+      "수능 1등급 빈출 다의어 (뜻이 2가지 이상)",
+      "수능 빈출 구동사·숙어 (2~3단어)",
+      "스펠링·뜻이 헷갈리기 쉬운 혼동 어휘",
+      "인문·철학·예술 지문 빈출 고급 어휘",
+      "과학·환경·기술 지문 빈출 고급 어휘",
+    ],
   },
   history: {
     label: "한국사 핵심",
     promptGuide:
-      "대한민국 고1~고3 수능 한국사 필수 개념·사건·제도 1개를 출제하세요. front에는 핵심 키워드나 짧은 질문(예: '갑오개혁 (1894)의 핵심 변화는?'), subHint에는 시대 구분(예: 근현대사 · 개화기), answer에는 시험에 꼭 나오는 핵심 정답 1~2줄, tip에는 헷갈리기 쉬운 포인트나 연상 암기 팁 1줄을 넣으세요.",
+      "대한민국 고1~고3 수능 한국사 필수 개념·사건·제도·인물 1개를 출제하세요. front에는 핵심 키워드나 짧은 질문, subHint에는 시대 구분, answer에는 시험에 꼭 나오는 핵심 정답 1~2줄, tip에는 헷갈리기 쉬운 포인트나 연상 암기 팁 1줄을 넣으세요.",
+    subThemes: [
+      "선사 시대·고조선·여러 나라의 성장",
+      "삼국 시대 (고구려·백제·신라의 발전과 문화)",
+      "남북국 시대 (통일 신라·발해)",
+      "고려 전기 (제도 정비·대외 항쟁·문화)",
+      "고려 후기 (무신 정권·원 간섭기·공민왕 개혁)",
+      "조선 전기 (통치 체제·훈민정음·사림과 붕당)",
+      "조선 후기 (제도 변화·실학·서민 문화·세도 정치)",
+      "개항기·근대 개혁 운동·대한제국",
+      "일제 강점기 (통치 방식 변화·독립운동 단체)",
+      "광복 이후·대한민국 정부 수립·민주화·현대사",
+    ],
   },
   science: {
     label: "탐구 핵심",
     promptGuide:
-      "대한민국 고1~고3 통합과학·통합사회·물화생지/사탐 중 수능·내신에 자주 나오는 핵심 개념 1개를 출제하세요. front에는 개념명 또는 짧은 질문(예: '기회비용(Opportunity Cost)이란?'), subHint에는 세부 과목(예: 통합사회 · 경제 또는 통합과학 · 생명), answer에는 명쾌한 1~2줄 핵심 정리, tip에는 일상 예시로 쉽게 이해하는 1줄 암기 팁을 넣으세요.",
+      "대한민국 고1~고3 통합과학·통합사회·과탐/사탐 중 수능·내신에 자주 나오는 핵심 개념 1개를 출제하세요. front에는 개념명 또는 짧은 질문, subHint에는 세부 과목명, answer에는 명쾌한 1~2줄 핵심 정리, tip에는 일상 예시로 쉽게 이해하는 1줄 암기 팁을 넣으세요.",
+    subThemes: [
+      "통합과학 · 물리학 (힘·운동·에너지·파동·전자기)",
+      "통합과학 · 화학 (원소·화학결합·산화환원·산과 염기)",
+      "통합과학 · 생명과학 (세포·유전·항상성·생태계)",
+      "통합과학 · 지구과학 (우주·판구조론·대기·기후 변화)",
+      "통합사회 · 경제 (시장 원리·환율·물가·금융·무역)",
+      "통합사회 · 정치와 법 (헌법·기본권·선거·삼권분립)",
+      "통합사회 · 사회문화 (사회 계층·문화 변동·사회화·연구방법)",
+      "통합사회 · 생활과 윤리 (윤리 사상가·정의론·환경·정보윤리)",
+    ],
   },
 };
+
+function pickSubTheme(dateYmd: string, subject: FlashcardSubject): string {
+  const themes = SUBJECT_META[subject].subThemes;
+  const [y, m, d] = dateYmd.split("-").map(Number);
+  const dayNum = Math.floor(Date.UTC(y || 2026, (m || 1) - 1, d || 1) / 86400000);
+  const idx = ((dayNum % themes.length) + themes.length) % themes.length;
+  return themes[idx];
+}
+
+function normalizeFrontKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^a-z0-9가-힣]/g, "")
+    .slice(0, 12);
+}
 
 function getSubjectForDate(kstDate: Date): FlashcardSubject {
   const dow = kstDate.getUTCDay(); // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
@@ -114,6 +165,7 @@ function safeParseJson<T>(raw: string): T | null {
 
 async function generateFlashcardWithAi(
   subject: FlashcardSubject,
+  dateYmd: string,
   recentFronts: string[]
 ): Promise<{
   subTag: string;
@@ -128,82 +180,103 @@ async function generateFlashcardWithAi(
   if (!apiKey) return null;
 
   const meta = SUBJECT_META[subject];
+  const subTheme = pickSubTheme(dateYmd, subject);
   const preferred = process.env.SOLAR_MODEL || "solar-pro4";
-  const candidates = Array.from(new Set([preferred, "solar-pro4", "solar-mini4"]));
+  const candidates = Array.from(new Set(["solar-mini4", preferred, "solar-pro4"]));
+  const recentKeys = new Set(recentFronts.map(normalizeFrontKey).filter(Boolean));
 
   const systemPrompt = `당신은 대한민국 고등학교 1~3학년 학생들을 위해 매일 1장씩 '1분 암기 플래시카드'를 만들어 주는 다정한 일타 강사입니다.
 - 아이들이 기숙사에서 10초 만에 톡 뒤집어 보고 '오, 이건 안 까먹겠다!' 할 만큼 짧고 명쾌하고 친근한 말투를 쓰세요.
 - 반드시 사실에 100% 정확한 수능/교과서 개념만 출제하세요.
+- '최근 출제된 항목'에 있는 단어나 개념은 비슷한 표현이라도 절대 중복 출제하지 마세요.
 - JSON 객체로만 출력하세요.`;
 
-  const userPrompt = `과목: ${meta.label}
+  const buildUserPrompt = (extraReject?: string) => `오늘 날짜: ${dateYmd}
+과목: ${meta.label}
+오늘 지정 세부 영역(반드시 이 영역에서 출제): ${subTheme}
 가이드: ${meta.promptGuide}
-최근 출제된 항목(절대 중복 금지): ${recentFronts.length > 0 ? recentFronts.join(", ") : "없음"}
+최근 출제된 항목(절대 중복 금지): ${recentFronts.length > 0 ? recentFronts.join(", ") : "없음"}${
+    extraReject ? `\n방금 중복으로 거절된 항목(반드시 완전히 다른 개념으로 출제): ${extraReject}` : ""
+  }
 
 아래 JSON 형식으로만 답하세요:
 {
-  "subTag": "짧은 분류 태그 (예: 수능 필수, 근현대사, 통합과학)",
+  "subTag": "짧은 분류 태그 (12자 이내)",
   "front": "앞면 핵심 단어 또는 짧은 질문 (28자 이내)",
-  "subHint": "앞면 보조 힌트 (예: 형용사 · 발음 또는 시대/단원명, 22자 이내)",
+  "subHint": "앞면 보조 힌트 (22자 이내)",
   "answer": "뒷면 핵심 정답/뜻 (1~2줄, 65자 이내)",
   "tip": "고등학생 눈높이 1줄 암기 꿀팁 (70자 이내)",
   "exampleEn": "영단어일 때만 짧은 영어 예문 1문장 (아니면 빈 문자열)",
   "exampleKo": "영단어일 때만 예문 한국어 해석 (아니면 빈 문자열)"
 }`;
 
-  for (const model of candidates) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 18000);
-    try {
-      const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          max_tokens: 700,
-          temperature: 0.75,
-        }),
-        signal: controller.signal,
-      });
+  const callOnce = async (promptText: string, temperature: number) => {
+    for (const model of candidates) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), model === "solar-mini4" ? 18000 : 28000);
+      try {
+        const res = await fetch("https://api.upstage.ai/v1/solar/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: promptText },
+            ],
+            max_tokens: 700,
+            temperature,
+          }),
+          signal: controller.signal,
+        });
 
-      if (!res.ok) continue;
-      const data = await res.json();
-      const content = data?.choices?.[0]?.message?.content?.trim() || "";
-      const parsed = safeParseJson<{
-        subTag?: string;
-        front?: string;
-        subHint?: string;
-        answer?: string;
-        tip?: string;
-        exampleEn?: string;
-        exampleKo?: string;
-      }>(content);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const content = data?.choices?.[0]?.message?.content?.trim() || "";
+        const parsed = safeParseJson<{
+          subTag?: string;
+          front?: string;
+          subHint?: string;
+          answer?: string;
+          tip?: string;
+          exampleEn?: string;
+          exampleKo?: string;
+        }>(content);
 
-      if (parsed && parsed.front && parsed.answer && parsed.tip) {
-        return {
-          subTag: String(parsed.subTag || meta.label).trim(),
-          front: String(parsed.front).trim(),
-          subHint: String(parsed.subHint || meta.label).trim(),
-          answer: String(parsed.answer).trim(),
-          tip: String(parsed.tip).trim(),
-          exampleEn: parsed.exampleEn ? String(parsed.exampleEn).trim() : "",
-          exampleKo: parsed.exampleKo ? String(parsed.exampleKo).trim() : "",
-        };
+        if (parsed && parsed.front && parsed.answer && parsed.tip) {
+          return {
+            subTag: String(parsed.subTag || meta.label).trim(),
+            front: String(parsed.front).trim(),
+            subHint: String(parsed.subHint || meta.label).trim(),
+            answer: String(parsed.answer).trim(),
+            tip: String(parsed.tip).trim(),
+            exampleEn: parsed.exampleEn ? String(parsed.exampleEn).trim() : "",
+            exampleKo: parsed.exampleKo ? String(parsed.exampleKo).trim() : "",
+          };
+        }
+      } catch {
+        // try next fallback model
+      } finally {
+        clearTimeout(timer);
       }
-    } catch {
-      // try next fallback model
-    } finally {
-      clearTimeout(timer);
     }
+    return null;
+  };
+
+  const first = await callOnce(buildUserPrompt(), 0.85);
+  if (!first) return null;
+
+  // 서버 측 중복 검증: 최근 60일 내 이미 출제된 핵심 개념과 겹치면 1회 강제 재출제
+  const firstKey = normalizeFrontKey(first.front);
+  if (firstKey && recentKeys.has(firstKey)) {
+    const retry = await callOnce(buildUserPrompt(first.front), 0.98);
+    if (retry) return retry;
   }
-  return null;
+
+  return first;
 }
 
 function rowToCard(row: Record<string, unknown>, dateYmd: string): DailyFlashcardData {
@@ -259,7 +332,7 @@ export async function GET() {
     }
   }
 
-  // 2. 최근 14일 출제 항목 조회 (중복 방지)
+  // 2. 최근 60일 출제 항목 조회 (중복 방지)
   let recentFronts: string[] = [];
   if (sb) {
     const { data: recentRows } = await sb
@@ -267,14 +340,14 @@ export async function GET() {
       .select("title")
       .eq("kind", "daily_flashcard")
       .order("created_at", { ascending: false })
-      .limit(14);
+      .limit(60);
     if (recentRows) {
       recentFronts = recentRows.map((r) => String(r.title || "")).filter(Boolean);
     }
   }
 
   // 3. Upstage AI로 오늘의 1장 생성
-  const generated = await generateFlashcardWithAi(subject, recentFronts);
+  const generated = await generateFlashcardWithAi(subject, todayYmd, recentFronts);
   if (!generated) {
     return NextResponse.json({
       success: true,
