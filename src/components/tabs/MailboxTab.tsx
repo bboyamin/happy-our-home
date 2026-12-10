@@ -138,8 +138,18 @@ export function MailboxTab({
   });
   const [expandedReadCardId, setExpandedReadCardId] = useState<string | null>(null);
   const markedReadKeysRef = useRef<Set<string>>(new Set());
-  const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const chatFooterRef = useRef<HTMLDivElement | null>(null);
+  const quickInputRef = useRef<HTMLInputElement | null>(null);
   const autoScrollUntilRef = useRef<number>(Date.now() + 3500);
+
+  const scrollToChatBottom = (behavior: ScrollBehavior = "smooth") => {
+    if (typeof window === "undefined") return;
+    if (chatFooterRef.current) {
+      chatFooterRef.current.scrollIntoView({ behavior, block: "end" });
+    } else {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
+    }
+  };
 
   // 프로필 전환 시 해당 프로필이 마지막으로 선택했던 우체통 필터 복원
   useEffect(() => {
@@ -310,15 +320,21 @@ export function MailboxTab({
     }
   }, [currentMemberId, latestSlice, markPostcardsAsRead]);
 
-  // 대화방 진입·전환·알림 이동·새 쪽지 발송 시(비동기 데이터 갱신 포함) 최신 쪽지 하단으로 자동 스크롤
+  // 대화방 진입·전환·알림 이동·새 쪽지 발송 시(비동기 데이터 갱신 포함) 최신 쪽지 + 입력창까지 하단으로 자동 스크롤
   const latestCardId = chronologicalPostcards[chronologicalPostcards.length - 1]?.id || "";
   useEffect(() => {
     if (Date.now() > autoScrollUntilRef.current) return;
     if (chronologicalPostcards.length === 0) return;
-    const timer = window.setTimeout(() => {
-      chatBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }, 100);
-    return () => window.clearTimeout(timer);
+    const t1 = window.setTimeout(() => {
+      scrollToChatBottom("smooth");
+    }, 80);
+    const t2 = window.setTimeout(() => {
+      scrollToChatBottom("smooth");
+    }, 280);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   }, [filterTarget, latestCardId, chronologicalPostcards.length]);
 
   const handleSendPostcard = async (e: React.FormEvent) => {
@@ -356,6 +372,10 @@ export function MailboxTab({
       setCapsuleTime("20:00");
       setReplyTarget(null);
       setComposeOpen(false);
+      // 바텀시트가 닫히며 스크롤 잠금이 풀린 직후 최신 쪽지와 하단 입력창이 보이도록 이동
+      window.setTimeout(() => {
+        scrollToChatBottom("smooth");
+      }, 260);
     } finally {
       setSubmittingCompose(false);
     }
@@ -364,16 +384,25 @@ export function MailboxTab({
   const handleQuickSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (filterTarget === "all" || !quickText.trim() || sendingQuick) return;
+    const textToSend = quickText.trim();
+    setQuickText("");
     setSendingQuick(true);
     try {
       autoScrollUntilRef.current = Date.now() + 3500;
       await addPostcard({
         toId: filterTarget,
         paperColor,
-        message: quickText.trim(),
+        message: textToSend,
         unlockAt: null,
       });
-      setQuickText("");
+      // 연속으로 바로 입력할 수 있도록 입력창 포커스 유지 + 하단(최신 쪽지+입력창) 고정
+      requestAnimationFrame(() => {
+        quickInputRef.current?.focus({ preventScroll: true });
+        scrollToChatBottom("smooth");
+      });
+      window.setTimeout(() => {
+        scrollToChatBottom("smooth");
+      }, 220);
     } finally {
       setSendingQuick(false);
     }
@@ -786,11 +815,13 @@ export function MailboxTab({
               );
             })
           )}
-          <div ref={chatBottomRef} />
         </div>
 
         {/* 채팅방 하단 빠른 입력 바 */}
-        <div className="bg-[#FFFDF9] border-t border-[#EAE0D0] p-2.5 sm:p-3 space-y-2">
+        <div
+          ref={chatFooterRef}
+          className="scroll-mb-24 bg-[#FFFDF9] border-t border-[#EAE0D0] p-2.5 sm:p-3 space-y-2"
+        >
           {activePartner ? (
             <>
               {/* 귀여운 빠른 이모티콘 칩 */}
@@ -800,7 +831,11 @@ export function MailboxTab({
                     <button
                       key={emoji}
                       type="button"
-                      onClick={() => setQuickText((prev) => `${prev}${emoji}`)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setQuickText((prev) => `${prev}${emoji}`);
+                        quickInputRef.current?.focus({ preventScroll: true });
+                      }}
                       className="w-7 h-7 rounded-full bg-[#FAF4E8] hover:bg-[#F3E8D5] border border-[#EAE0D0] text-sm flex items-center justify-center shrink-0 active:scale-90 transition-transform"
                       aria-label={`${emoji} 추가`}
                     >
@@ -822,6 +857,7 @@ export function MailboxTab({
               {/* 1:1 바로 보내기 입력 폼 */}
               <form onSubmit={handleQuickSend} className="flex items-center gap-2">
                 <input
+                  ref={quickInputRef}
                   type="text"
                   value={quickText}
                   onChange={(e) => setQuickText(e.target.value)}
@@ -830,6 +866,7 @@ export function MailboxTab({
                 />
                 <button
                   type="submit"
+                  onMouseDown={(e) => e.preventDefault()}
                   disabled={!quickText.trim() || sendingQuick}
                   className="w-10 h-10 rounded-full bg-[#D97B66] disabled:bg-[#E2D4C0] text-white flex items-center justify-center shrink-0 shadow-xs active:scale-95 transition-all"
                   aria-label="쪽지 보내기"
